@@ -1,0 +1,32 @@
+# build output
+apps/api/target/
+apps/web/dist/
+apps/web/.angular/
+apps/web/coverage/
+
+# dependencies
+node_modules/
+.mvn/wrapper/maven-wrapper.jar
+
+# secrets and local config
+.env
+.env.local
+infra/.env
+*.pem
+*.p12
+
+# IDE / OS
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.iml
+.DS_Store
+Thumbs.db
+
+# logs
+*.log
+npm-debug.log*
+
+# local data
+*.sqlite
+pgdata/
