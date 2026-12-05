@@ -1,0 +1,232 @@
+import { Component, inject } from '@angular/core';
+import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { AuthService } from '../core/auth/auth.service';
+import { I18nService } from '../core/i18n/i18n.service';
+import { LocaleSwitcherComponent } from '../shared/locale-switcher/locale-switcher.component';
+import { LogoComponent } from '../shared/logo/logo.component';
+
+interface NavItem {
+  labelKey: string;
+  route: string;
+  ready: boolean;
+  paths: string[];
+}
+
+@Component({
+  selector: 'app-shell',
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, LogoComponent, LocaleSwitcherComponent],
+  template: `
+    <div class="min-h-dvh lg:grid lg:grid-cols-[17rem_1fr]">
+      <aside
+        class="hidden border-e border-sand-200/80 bg-white/70 px-4 py-6 backdrop-blur lg:sticky lg:top-0 lg:flex lg:h-dvh lg:flex-col"
+      >
+        <div class="px-2">
+          <app-logo />
+        </div>
+
+        <nav class="mt-8 space-y-1" [attr.aria-label]="i18n.t('nav.menu')">
+          @for (item of navItems; track item.route) {
+            @if (item.ready) {
+              <a
+                [routerLink]="item.route"
+                routerLinkActive="bg-brand-50 text-brand-700"
+                [routerLinkActiveOptions]="{ exact: item.route === '/app/dashboard' }"
+                ariaCurrentWhenActive="page"
+                class="group flex items-center gap-3 rounded-2xl px-3 py-2.5 text-sm font-medium text-ink-700 transition hover:bg-sand-100"
+              >
+                <svg viewBox="0 0 24 24" class="size-5 shrink-0" fill="none" aria-hidden="true">
+                  @for (path of item.paths; track path) {
+                    <path
+                      [attr.d]="path"
+                      stroke="currentColor"
+                      stroke-width="1.6"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                    />
+                  }
+                </svg>
+                {{ i18n.t(item.labelKey) }}
+              </a>
+            } @else {
+              <div
+                class="flex items-center gap-3 rounded-2xl px-3 py-2.5 text-sm font-medium text-ink-500/70"
+                aria-disabled="true"
+              >
+                <svg viewBox="0 0 24 24" class="size-5 shrink-0" fill="none" aria-hidden="true">
+                  @for (path of item.paths; track path) {
+                    <path
+                      [attr.d]="path"
+                      stroke="currentColor"
+                      stroke-width="1.6"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                    />
+                  }
+                </svg>
+                <span class="truncate">{{ i18n.t(item.labelKey) }}</span>
+                <span
+                  class="ms-auto rounded-full bg-sand-100 px-1.5 py-0.5 text-[9px] font-bold tracking-wide text-ink-500 uppercase"
+                >
+                  {{ i18n.t('common.soon') }}
+                </span>
+              </div>
+            }
+          }
+        </nav>
+
+        <div class="mt-auto space-y-3 pt-6">
+          <app-locale-switcher />
+          <div class="rounded-2xl border border-sand-200/80 bg-sand-50/80 p-3">
+            <div class="flex items-center gap-2.5">
+              <span
+                class="grid size-9 shrink-0 place-items-center rounded-full bg-brand-600 text-xs font-bold text-white"
+                aria-hidden="true"
+              >
+                {{ auth.initials() }}
+              </span>
+              <div class="min-w-0">
+                <p class="truncate text-[13px] font-semibold text-ink-900">
+                  {{ auth.user()?.displayName }}
+                </p>
+                <p class="truncate text-[11px] text-ink-500">{{ auth.user()?.email }}</p>
+              </div>
+            </div>
+            <button
+              type="button"
+              class="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-xl border border-sand-200 bg-white px-3 py-2 text-[12px] font-semibold text-ink-700 transition hover:border-brand-200 hover:text-brand-700"
+              (click)="logout()"
+            >
+              <svg viewBox="0 0 24 24" class="size-4 rtl:-scale-x-100" fill="none" aria-hidden="true">
+                <path
+                  d="M15 5H7a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h8m2-4 3-3-3-3m3 3h-8"
+                  stroke="currentColor"
+                  stroke-width="1.6"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                />
+              </svg>
+              {{ i18n.t('nav.logout') }}
+            </button>
+          </div>
+        </div>
+      </aside>
+
+      <div class="flex min-h-dvh flex-col">
+        <header
+          class="sticky top-0 z-20 flex items-center gap-3 border-b border-sand-200/70 bg-sand-50/85 px-4 py-3 backdrop-blur lg:hidden"
+        >
+          <app-logo />
+          <div class="ms-auto flex items-center gap-2">
+            <app-locale-switcher />
+            <button
+              type="button"
+              class="grid size-9 place-items-center rounded-full border border-sand-200 bg-white text-ink-700 transition hover:text-brand-700"
+              [attr.aria-label]="i18n.t('nav.logout')"
+              (click)="logout()"
+            >
+              <svg viewBox="0 0 24 24" class="size-4 rtl:-scale-x-100" fill="none" aria-hidden="true">
+                <path
+                  d="M15 5H7a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h8m2-4 3-3-3-3m3 3h-8"
+                  stroke="currentColor"
+                  stroke-width="1.6"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                />
+              </svg>
+            </button>
+          </div>
+        </header>
+
+        <main class="mx-auto w-full max-w-6xl flex-1 px-4 pt-6 pb-28 sm:px-6 lg:px-10 lg:pt-10 lg:pb-14">
+          <router-outlet />
+        </main>
+
+        <nav
+          class="fixed inset-x-0 bottom-0 z-20 border-t border-sand-200/80 bg-white/90 px-3 pt-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))] backdrop-blur lg:hidden"
+          [attr.aria-label]="i18n.t('nav.menu')"
+        >
+          <div class="mx-auto flex max-w-sm items-stretch justify-around">
+            @for (item of mobileNav; track item.route) {
+              <a
+                [routerLink]="item.route"
+                routerLinkActive="text-brand-700"
+                [routerLinkActiveOptions]="{ exact: item.route === '/app/dashboard' }"
+                ariaCurrentWhenActive="page"
+                class="flex flex-1 flex-col items-center gap-1 rounded-xl px-3 py-2 text-[10px] font-semibold text-ink-500 transition hover:text-brand-700"
+              >
+                <svg viewBox="0 0 24 24" class="size-5" fill="none" aria-hidden="true">
+                  @for (path of item.paths; track path) {
+                    <path
+                      [attr.d]="path"
+                      stroke="currentColor"
+                      stroke-width="1.7"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                    />
+                  }
+                </svg>
+                {{ i18n.t(item.labelKey) }}
+              </a>
+            }
+          </div>
+        </nav>
+      </div>
+    </div>
+  `,
+})
+export class AppShellComponent {
+  private readonly router = inject(Router);
+  readonly auth = inject(AuthService);
+  readonly i18n = inject(I18nService);
+
+  readonly navItems: NavItem[] = [
+    {
+      labelKey: 'nav.dashboard',
+      route: '/app/dashboard',
+      ready: true,
+      paths: ['M4 10.5 12 3l8 7.5', 'M6 9.5V21h12V9.5', 'M10 21v-5h4v5'],
+    },
+    {
+      labelKey: 'nav.planner',
+      route: '/app/planner',
+      ready: false,
+      paths: ['M4 6h16v15H4z', 'M8 3v4m8-4v4', 'M4 10h16', 'M9 15h3'],
+    },
+    {
+      labelKey: 'nav.shopping',
+      route: '/app/shopping',
+      ready: false,
+      paths: ['M4 5h2l2.2 10.2a2 2 0 0 0 2 1.6h7.6a2 2 0 0 0 2-1.6L21 8H7', 'M10 21h.01M18 21h.01'],
+    },
+    {
+      labelKey: 'nav.pantry',
+      route: '/app/pantry',
+      ready: false,
+      paths: ['M5 8h14v12H5z', 'M5 8l2-4h10l2 4', 'M9 12h6'],
+    },
+    {
+      labelKey: 'nav.analytics',
+      route: '/app/analytics',
+      ready: false,
+      paths: ['M4 20V4', 'M4 20h16', 'M8 17v-5m4 5V8m4 9v-8'],
+    },
+    {
+      labelKey: 'nav.settings',
+      route: '/app/settings',
+      ready: true,
+      paths: [
+        'M12 15.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4Z',
+        'M19.4 13.5a7.7 7.7 0 0 0 0-3l2-1.5-2-3.4-2.3 1a8 8 0 0 0-2.6-1.5L14.2 2h-4.4l-.3 2.6A8 8 0 0 0 6.9 6L4.6 5 2.6 8.4l2 1.5a7.7 7.7 0 0 0 0 3l-2 1.5 2 3.4 2.3-1a8 8 0 0 0 2.6 1.5l.3 2.7h4.4l.3-2.7a8 8 0 0 0 2.6-1.5l2.3 1 2-3.4Z',
+      ],
+    },
+  ];
+
+  readonly mobileNav = this.navItems.filter((item) => item.ready);
+
+  logout(): void {
+    this.auth.logout().subscribe({
+      next: () => void this.router.navigateByUrl('/auth/login'),
+      error: () => void this.router.navigateByUrl('/auth/login'),
+    });
+  }
+}

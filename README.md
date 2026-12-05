@@ -11,7 +11,7 @@ The product answers one question honestly:
 | Phase | Scope | State |
 |---|---|---|
 | 0 | Architecture, schema, API contract, engine design | ✅ designed (`docs/`) |
-| 1 | Foundation: repo, Spring Boot, Angular, PostgreSQL, auth | in progress |
+| 1 | Foundation: repo, Spring Boot, Angular, PostgreSQL, auth, households, preferences | ✅ implemented |
 | 2 | Catalog: ingredients, products, stores, prices, pantry, budgets | planned |
 | 3 | Meal planning: recipes, plans, grocery list | planned |
 | 4 | Budget intelligence: optimizer, substitutions, waste | planned |
@@ -19,14 +19,17 @@ The product answers one question honestly:
 | 6 | UI & analytics: dashboard, shopping mode, i18n/RTL | planned |
 | 7 | Testing, security, deployment | planned |
 
+Phase 1 ships registration, login, rotating refresh tokens, logout, household bootstrap with member listing, user profile and planning preferences, a responsive shell, and full French / Arabic (RTL) / English UI plumbing. Budget, catalog and planning screens arrive in the next phases.
+
 ## Repository layout
 
 ```
 apps/
   api/      Spring Boot (Java 21, Maven) — REST, JWT, JPA, Flyway
   web/      Angular 22 + Tailwind — SPA, i18n fr/ar/en, RTL
-infra/      docker-compose, Postgres, env templates
+infra/      docker-compose, env template
 docs/       architecture, database, API, budget engine, AI strategy, roadmap
+.github/    CI (API verify, web build/test, Docker images)
 ```
 
 ## Documentation
@@ -38,6 +41,79 @@ docs/       architecture, database, API, budget engine, AI strategy, roadmap
 - [AI strategy](docs/AI-STRATEGY.md)
 - [Roadmap](docs/ROADMAP.md)
 
+## Quick start with Docker
+
+Requires Docker with the Compose plugin.
+
+```bash
+cp infra/.env.example infra/.env   # review the values, set a real JWT_SECRET
+docker compose -f infra/docker-compose.yml up --build
+```
+
+Open <http://localhost:4200>. The API is exposed on <http://localhost:8080> and its OpenAPI UI on <http://localhost:8080/swagger-ui.html>.
+
+The compose stack runs PostgreSQL 17, the API (non-root, health-checked, migrations on boot) and nginx serving the built SPA with `/api` reverse-proxied to the API. Data persists in the `kouzina-db` volume; remove it with `docker compose -f infra/docker-compose.yml down -v`.
+
+## Local development without Docker
+
+Requirements: JDK 21, Maven 3.9+ (or the bundled `mvnw`), Node.js 22, PostgreSQL 17.
+
+```bash
+# 1. create the database and point the API at it
+#    default: jdbc:postgresql://localhost:5432/kouzina (kouzina / kouzina_dev_password)
+cd apps/api
+./mvnw spring-boot:run
+
+# 2. in another terminal
+cd apps/web
+npm ci
+npm start
+```
+
+The dev server proxies `/api` to `http://localhost:8080` (`apps/web/proxy.conf.json`). Open <http://localhost:4200>.
+
+Useful environment variables for the API:
+
+| Variable | Default | Notes |
+|---|---|---|
+| `SPRING_DATASOURCE_URL` | `jdbc:postgresql://localhost:5432/kouzina` | |
+| `SPRING_DATASOURCE_USERNAME` / `SPRING_DATASOURCE_PASSWORD` | `kouzina` / `kouzina_dev_password` | |
+| `JWT_SECRET` | dev-only value | **must** be overridden outside local dev |
+| `JWT_ACCESS_TTL` / `JWT_REFRESH_TTL` | `PT15M` / `P30D` | ISO-8601 durations |
+| `CORS_ALLOWED_ORIGINS` | `http://localhost:4200` | comma-separated |
+| `BCRYPT_STRENGTH` | `12` | |
+
+## Verification
+
+```bash
+# API: unit + integration tests against real PostgreSQL (kouzina_test)
+cd apps/api && ./mvnw verify
+
+# Web: production build + unit tests
+cd apps/web && npm ci && npm run build && npm test -- --watch=false
+```
+
+Integration tests expect a test database with the default credentials above. Create it once with `createdb -U kouzina kouzina_test`, or override `TEST_DB_URL`, `TEST_DB_USERNAME` and `TEST_DB_PASSWORD`.
+
+## API surface (Phase 1)
+
+| Method | Path | Purpose |
+|---|---|---|
+| POST | `/api/v1/auth/register` | create account + default household |
+| POST | `/api/v1/auth/login` | access + rotating refresh token |
+| POST | `/api/v1/auth/refresh` | rotate refresh token |
+| POST | `/api/v1/auth/logout` | revoke refresh token(s) |
+| GET | `/api/v1/auth/me` | current user |
+| POST | `/api/v1/auth/password` | change password (revokes sessions) |
+| GET/PATCH | `/api/v1/me` | profile |
+| GET/PUT | `/api/v1/me/preferences` | planning preferences |
+| GET/POST | `/api/v1/households` | list / create |
+| GET/PATCH/DELETE | `/api/v1/households/{id}` | detail / update / delete |
+| GET/POST | `/api/v1/households/{id}/members` | list / add member |
+| PATCH/DELETE | `/api/v1/households/{id}/members/{memberId}` | update / remove |
+
+Errors use a stable envelope: `{ code, message, details[], traceId, timestamp }`. Money is always an integer number of centimes in later phases; Angular never computes budget totals.
+
 ## Principles
 
 1. **The backend is the source of truth.** Prices, quantities, totals and budget feasibility are computed server-side in integer centimes. The AI only *proposes*.
@@ -45,16 +121,3 @@ docs/       architecture, database, API, budget engine, AI strategy, roadmap
 3. **Deterministic fallback.** If the LLM is unavailable, the planner still produces a valid, budget-feasible plan.
 4. **Fail closed.** Ambiguous input or unparseable AI output is rejected with an explicit error, not guessed.
 5. **Localized by design.** Country, currency, units and language are configuration, not hardcoded assumptions.
-
-## Local development (target)
-
-```bash
-# 1. database + api
-docker compose -f infra/docker-compose.yml up -d db
-cd apps/api && ./mvnw spring-boot:run
-
-# 2. web
-cd apps/web && npm ci && npm start
-```
-
-Without Docker: point `SPRING_DATASOURCE_URL` at a local PostgreSQL 17 instance and run the same commands.

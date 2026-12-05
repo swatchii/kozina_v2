@@ -1,0 +1,120 @@
+@import "tailwindcss";
+
+@theme {
+  --color-brand-50: #eff7f2;
+  --color-brand-100: #d9ecdf;
+  --color-brand-200: #b5d9c2;
+  --color-brand-300: #8bc2a1;
+  --color-brand-400: #5da47d;
+  --color-brand-500: #3c8760;
+  --color-brand-600: #2c6b4b;
+  --color-brand-700: #24553d;
+  --color-brand-800: #1f4433;
+  --color-brand-900: #1b392b;
+
+  --color-sand-50: #fbfaf7;
+  --color-sand-100: #f4f1e9;
+  --color-sand-200: #e8e2d4;
+  --color-sand-300: #d6ccb7;
+  --color-sand-400: #bda98a;
+
+  --color-ink-500: #7d847d;
+  --color-ink-700: #3d4a43;
+  --color-ink-900: #1f2a24;
+
+  --color-clay-400: #e09a68;
+  --color-clay-500: #d47f46;
+
+  --font-sans: "Segoe UI", "Inter", "Helvetica Neue", Arial, "Noto Sans Arabic", sans-serif;
+  --radius-4xl: 2rem;
+}
+
+@layer base {
+  :root {
+    color-scheme: light;
+  }
+
+  html {
+    scroll-behavior: smooth;
+  }
+
+  body {
+    @apply m-0 bg-sand-50 text-ink-900 antialiased;
+    font-family: var(--font-sans);
+  }
+
+  button,
+  input,
+  select,
+  textarea {
+    font: inherit;
+  }
+
+  *:focus-visible {
+    @apply outline-2 outline-offset-2 outline-brand-500;
+  }
+
+  ::selection {
+    @apply bg-brand-200 text-brand-900;
+  }
+}
+
+@layer components {
+  .field {
+    @apply w-full rounded-2xl border border-sand-200 bg-white px-4 py-3 text-[15px] text-ink-900 shadow-sm transition placeholder:text-ink-500/70 focus:border-brand-400 focus:ring-4 focus:ring-brand-100 focus:outline-none;
+  }
+
+  .btn-primary {
+    @apply inline-flex items-center justify-center gap-2 rounded-2xl bg-brand-600 px-5 py-3 text-sm font-semibold text-white shadow-[0_10px_24px_-12px_rgba(44,107,75,0.7)] transition hover:bg-brand-700 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60;
+  }
+
+  .btn-secondary {
+    @apply inline-flex items-center justify-center gap-2 rounded-2xl border border-sand-200 bg-white px-5 py-3 text-sm font-semibold text-ink-700 shadow-sm transition hover:border-brand-200 hover:bg-brand-50;
+  }
+
+  .card {
+    @apply rounded-3xl border border-sand-200/80 bg-white shadow-[0_20px_50px_-35px_rgba(31,42,36,0.45)];
+  }
+
+  .eyebrow {
+    @apply text-[11px] font-bold tracking-[0.18em] text-brand-600 uppercase;
+  }
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.rise {
+  animation: rise 0.55s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+.rise-delay-1 {
+  animation-delay: 0.08s;
+}
+
+.rise-delay-2 {
+  animation-delay: 0.16s;
+}
+
+.rise-delay-3 {
+  animation-delay: 0.24s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

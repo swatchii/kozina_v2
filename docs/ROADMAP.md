@@ -10,15 +10,15 @@ Deliverables: architecture, schema, API contract, budget engine spec, AI strateg
 
 ## Phase 1 — Foundation
 
-- [ ] Monorepo scaffold (`apps/api`, `apps/web`, `infra`, `.github`), `.gitignore`, `.editorconfig`
-- [ ] Spring Boot project: web, security, data-jpa, validation, flyway, postgres, actuator, springdoc
-- [ ] `V1__identity.sql`: `users`, `refresh_tokens`, `households`, `household_members`, `user_preferences`, `user_dietary_preferences`, `user_excluded_ingredients`
-- [ ] JWT auth: register / login / refresh / logout / me, BCrypt, roles, refresh rotation
-- [ ] Central `ApiError` handler + validation messages (fr/ar/en)
-- [ ] Angular workspace: Tailwind, router, `core/auth` (service, guard, interceptor), shell layout
-- [ ] Auth screens (login, register) + locale switcher + RTL plumbing
-- [ ] `infra/docker-compose.yml` (PostgreSQL 17 + api + web), `.env.example`
-- [ ] Tests: `AuthIntegrationTest` (register → login → me → refresh → logout), `HouseholdAccessTest`
+- [x] Monorepo scaffold (`apps/api`, `apps/web`, `infra`, `.github`), `.gitignore`, `.editorconfig`
+- [x] Spring Boot project: web, security, data-jpa, validation, flyway, postgres, actuator, springdoc
+- [x] `V1__identity.sql`: `users`, `refresh_tokens`, `households`, `household_members`, `user_preferences`, `user_dietary_preferences`
+- [x] JWT auth: register / login / refresh / logout / me, BCrypt, roles, refresh rotation
+- [x] Central `ApiError` handler + validation messages (fr/ar/en)
+- [x] Angular workspace: Tailwind, router, `core/auth` (service, guard, interceptor), shell layout
+- [x] Auth screens (login, register) + locale switcher + RTL plumbing
+- [x] `infra/docker-compose.yml` (PostgreSQL 17 + api + web), `.env.example`
+- [x] Tests: `AuthIntegrationTest` (register → login → me → refresh → logout), `HouseholdAccessTest`
 
 **Gate:**
 ```bash
@@ -27,9 +27,11 @@ cd apps/web && npm ci && npm run build       # production build green
 docker compose -f infra/docker-compose.yml up --build   # register/login works in browser
 ```
 
+**Status:** `./mvnw verify` and `npm run build` / `npm test` are green locally. Compose stack and image builds are validated by the CI `docker` job; PostgreSQL 17, Flyway `V1`, and the full register → login → refresh → logout flow were exercised against a real database.
+
 ## Phase 2 — Catalog, prices, pantry, budgets
 
-- Migrations: `ingredients`, translations, allergens, seasonality, `stores`, `products`, `product_prices`
+- Migrations: `ingredients`, translations, allergens, seasonality, `stores`, `products`, `product_prices`, `user_excluded_ingredients`
 - Seed catalog: ~60 Moroccan ingredients, ~8 stores, 2–3 packs per ingredient, **no invented prices** (seed prices only where a real, dated observation exists; otherwise empty + labelled)
 - Endpoints: catalog search, product prices, price reports + moderation queue
 - Pantry CRUD + expiry suggestions

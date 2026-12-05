@@ -1,0 +1,15 @@
+package ma.kouzina.api.common.error;
+
+public enum ErrorCode {
+    VALIDATION_FAILED,
+    INVALID_CREDENTIALS,
+    TOKEN_INVALID,
+    TOKEN_EXPIRED,
+    UNAUTHORIZED,
+    FORBIDDEN,
+    NOT_FOUND,
+    CONFLICT,
+    RATE_LIMITED,
+    BUDGET_INFEASIBLE,
+    INTERNAL_ERROR
+}

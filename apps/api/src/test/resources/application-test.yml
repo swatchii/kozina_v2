@@ -1,0 +1,32 @@
+spring:
+  datasource:
+    url: ${TEST_DB_URL:jdbc:postgresql://localhost:5432/kouzina_test}
+    username: ${TEST_DB_USERNAME:kouzina}
+    password: ${TEST_DB_PASSWORD:kouzina_dev_password}
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        format_sql: false
+  flyway:
+    enabled: true
+    clean-disabled: true
+  main:
+    banner-mode: off
+
+app:
+  jwt:
+    secret: test-only-secret-0123456789abcdef0123456789abcdef
+    issuer: kouzina-api-test
+    access-ttl: PT15M
+    refresh-ttl: P30D
+  security:
+    bcrypt-strength: 10
+    cors-allowed-origins: http://localhost:4200
+
+logging:
+  level:
+    root: WARN
+    ma.kouzina: INFO
+    org.springframework.test: INFO
