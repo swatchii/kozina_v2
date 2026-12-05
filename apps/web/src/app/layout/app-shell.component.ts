@@ -187,6 +187,18 @@ export class AppShellComponent {
       paths: ['M4 10.5 12 3l8 7.5', 'M6 9.5V21h12V9.5', 'M10 21v-5h4v5'],
     },
     {
+      labelKey: 'nav.catalog',
+      route: '/app/catalog',
+      ready: true,
+      paths: ['M12 5h13M12 12h13M12 19h13', 'M3 12h18'],
+    },
+    {
+      labelKey: 'nav.budget',
+      route: '/app/budget',
+      ready: true,
+      paths: ['M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Zm0 3a6 6 0 1 0 0 12 6 6 0 0 0 0-12Z', 'M12 7v5l3 2'],
+    },
+    {
       labelKey: 'nav.planner',
       route: '/app/planner',
       ready: false,
@@ -201,7 +213,7 @@ export class AppShellComponent {
     {
       labelKey: 'nav.pantry',
       route: '/app/pantry',
-      ready: false,
+      ready: true,
       paths: ['M5 8h14v12H5z', 'M5 8l2-4h10l2 4', 'M9 12h6'],
     },
     {

@@ -34,6 +34,21 @@ export const routes: Routes = [
           import('./pages/dashboard/dashboard.page').then((m) => m.DashboardPage),
       },
       {
+        path: 'catalog',
+        title: 'Catalogue — Kouzina',
+        loadComponent: () => import('./pages/catalog/catalog.page').then((m) => m.CatalogPage),
+      },
+      {
+        path: 'pantry',
+        title: 'Garde-manger — Kouzina',
+        loadComponent: () => import('./pages/pantry/pantry.page').then((m) => m.PantryPage),
+      },
+      {
+        path: 'budget',
+        title: 'Budget — Kouzina',
+        loadComponent: () => import('./pages/budget/budget.page').then((m) => m.BudgetPage),
+      },
+      {
         path: 'settings',
         title: 'Réglages — Kouzina',
         loadComponent: () => import('./pages/settings/settings.page').then((m) => m.SettingsPage),

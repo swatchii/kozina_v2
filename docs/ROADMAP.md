@@ -31,15 +31,17 @@ docker compose -f infra/docker-compose.yml up --build   # register/login works i
 
 ## Phase 2 — Catalog, prices, pantry, budgets
 
-- Migrations: `ingredients`, translations, allergens, seasonality, `stores`, `products`, `product_prices`, `user_excluded_ingredients`
-- Seed catalog: ~60 Moroccan ingredients, ~8 stores, 2–3 packs per ingredient, **no invented prices** (seed prices only where a real, dated observation exists; otherwise empty + labelled)
-- Endpoints: catalog search, product prices, price reports + moderation queue
-- Pantry CRUD + expiry suggestions
-- Budget CRUD + summary (spent/remaining/daily allowance)
-- Admin: price approval workflow with audit
-- Angular: catalog/settings pages, pantry page, budget wizard backend wiring
+- [x] Migrations: `ingredients`, translations, allergens, seasonality, `stores`, `products`, `product_prices`, `user_excluded_ingredients` (Flyway V2–V4)
+- [x] Seed catalog: ~60 Moroccan ingredients, ~8 stores, 2–3 packs per ingredient, **no invented prices** (seed prices only where a real, dated observation exists; otherwise empty + labelled)
+- [x] Endpoints: catalog search, product prices, price reports + moderation queue
+- [x] Pantry CRUD + expiry suggestions
+- [x] Budget CRUD + summary (spent/remaining/daily allowance)
+- [x] Admin: price approval workflow with audit
+- [x] Angular: catalog/pantry/budget pages + services + i18n keys
 
 **Gate:** moderation round-trip test; cost of a fixture basket computed identically in Java and asserted with golden values.
+
+**Status:** gate green — `./mvnw verify` passes (basket golden values, catalog, pantry/budget, price moderation round-trip); web `npm run build` + `npm test` green; Phase 2 endpoints registered (prices reports + mine, pantry CRUD + expiring, budget CRUD + summary, user excluded ingredients).
 
 ## Phase 3 — Recipes, plans, grocery list
 

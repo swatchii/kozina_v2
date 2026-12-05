@@ -8,10 +8,14 @@ import java.util.Set;
 import ma.kouzina.api.auth.RefreshTokenRepository;
 import ma.kouzina.api.auth.dto.ChangePasswordRequest;
 import ma.kouzina.api.auth.dto.UserResponse;
+import ma.kouzina.api.catalog.Ingredient;
+import ma.kouzina.api.catalog.IngredientRepository;
 import ma.kouzina.api.common.error.ApiException;
 import ma.kouzina.api.user.dto.PreferencesRequest;
 import ma.kouzina.api.user.dto.PreferencesResponse;
 import ma.kouzina.api.user.dto.UpdateProfileRequest;
+import ma.kouzina.api.user.UserExcludedIngredient;
+import ma.kouzina.api.user.UserExcludedIngredientRepository;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -27,13 +31,18 @@ public class UserService {
     private final UserPreferenceRepository preferences;
     private final RefreshTokenRepository refreshTokens;
     private final PasswordEncoder passwordEncoder;
+    private final IngredientRepository ingredients;
+    private final UserExcludedIngredientRepository userExcludedIngredients;
 
     public UserService(UserRepository users, UserPreferenceRepository preferences,
-            RefreshTokenRepository refreshTokens, PasswordEncoder passwordEncoder) {
+            RefreshTokenRepository refreshTokens, PasswordEncoder passwordEncoder,
+            IngredientRepository ingredients, UserExcludedIngredientRepository userExcludedIngredients) {
         this.users = users;
         this.preferences = preferences;
         this.refreshTokens = refreshTokens;
         this.passwordEncoder = passwordEncoder;
+        this.ingredients = ingredients;
+        this.userExcludedIngredients = userExcludedIngredients;
     }
 
     public UserResponse get(Long userId) {
@@ -126,5 +135,33 @@ public class UserService {
 
     public User requireUser(Long userId) {
         return users.findById(userId).orElseThrow(() -> ApiException.notFound("Utilisateur introuvable."));
+    }
+
+    @Transactional
+    public void updateExcludedIngredients(Long userId, List<Long> ingredientIds) {
+        User user = requireUser(userId);
+        java.util.Set<Long> ids = new LinkedHashSet<>();
+        if (ingredientIds != null) {
+            for (Long ingredientId : ingredientIds) {
+                if (ingredientId == null) {
+                    throw new ApiException(ma.kouzina.api.common.error.ErrorCode.VALIDATION_FAILED,
+                            org.springframework.http.HttpStatus.BAD_REQUEST, "Identifiant d'ingrédient invalide.");
+                }
+                ids.add(ingredientId);
+            }
+        }
+        List<Ingredient> found = ingredients.findAllById(ids);
+        if (found.size() != ids.size()) {
+            throw ApiException.notFound("Ingrédient inconnu.");
+        }
+        userExcludedIngredients.deleteAllByUserId(userId);
+        for (Ingredient ingredient : found) {
+            UserExcludedIngredient exclusion = new UserExcludedIngredient();
+            exclusion.setUserId(userId);
+            exclusion.setIngredientId(ingredient.getId());
+            exclusion.setUser(user);
+            exclusion.setIngredient(ingredient);
+            userExcludedIngredients.save(exclusion);
+        }
     }
 }

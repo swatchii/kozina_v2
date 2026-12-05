@@ -12,14 +12,16 @@ The product answers one question honestly:
 |---|---|---|
 | 0 | Architecture, schema, API contract, engine design | ✅ designed (`docs/`) |
 | 1 | Foundation: repo, Spring Boot, Angular, PostgreSQL, auth, households, preferences | ✅ implemented |
-| 2 | Catalog: ingredients, products, stores, prices, pantry, budgets | planned |
+| 2 | Catalog: ingredients, products, stores, prices, pantry, budgets | ✅ implemented |
 | 3 | Meal planning: recipes, plans, grocery list | planned |
 | 4 | Budget intelligence: optimizer, substitutions, waste | planned |
 | 5 | AI integration: structured proposals + validation + fallback | planned |
 | 6 | UI & analytics: dashboard, shopping mode, i18n/RTL | planned |
 | 7 | Testing, security, deployment | planned |
 
-Phase 1 ships registration, login, rotating refresh tokens, logout, household bootstrap with member listing, user profile and planning preferences, a responsive shell, and full French / Arabic (RTL) / English UI plumbing. Budget, catalog and planning screens arrive in the next phases.
+Phase 1 ships registration, login, rotating refresh tokens, logout, household bootstrap with member listing, user profile and planning preferences, a responsive shell, and full French / Arabic (RTL) / English UI plumbing.
+
+Phase 2 ships the catalog foundations: ingredients with translations / allergens / seasonality, stores, products with pack sizes, community price reports with admin moderation, pantry CRUD with expiry suggestions, and budget CRUD with summary (spent/remaining/daily allowance). Phase 3 adds meal planning, plans and the consolidated grocery list.
 
 ## Repository layout
 

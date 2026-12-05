@@ -149,7 +149,7 @@ POST /api/v1/households/12/plans
 | Method | Path | Description |
 |---|---|---|
 | GET/POST | `/households/{id}/pantry` | list / add (ingredient, qty, expiry) |
-| PATCH/DELETE | `/pantry/{itemId}` | update / remove |
+| PATCH/DELETE | `/households/{id}/pantry/{itemId}` | update / remove |
 | GET | `/households/{id}/pantry/expiring?days=7` | use-it-up suggestions + matching recipes |
 
 ## AI

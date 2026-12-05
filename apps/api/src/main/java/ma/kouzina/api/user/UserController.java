@@ -1,6 +1,7 @@
 package ma.kouzina.api.user;
 
 import jakarta.validation.Valid;
+import java.util.List;
 import ma.kouzina.api.auth.dto.UserResponse;
 import ma.kouzina.api.security.AuthenticatedUser;
 import ma.kouzina.api.user.dto.PreferencesRequest;
@@ -44,5 +45,11 @@ public class UserController {
     public PreferencesResponse updatePreferences(@AuthenticationPrincipal AuthenticatedUser principal,
             @Valid @RequestBody PreferencesRequest request) {
         return userService.updatePreferences(principal.id(), request);
+    }
+
+    @PutMapping("/excluded-ingredients")
+    public void updateExcludedIngredients(@AuthenticationPrincipal AuthenticatedUser principal,
+            @RequestBody List<Long> ingredientIds) {
+        userService.updateExcludedIngredients(principal.id(), ingredientIds);
     }
 }
