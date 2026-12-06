@@ -3,6 +3,13 @@ import { BudgetService } from '../../core/budget/budget.service';
 import { Budget, BudgetSummary } from '../../core/budget/budget.models';
 import { HouseholdService } from '../../core/household/household.service';
 import { I18nService } from '../../core/i18n/i18n.service';
+import { apiErrorMessage } from '../../core/api/api-error';
+
+/** YYYY-MM-DD in the user's own time zone (toISOString would shift late-evening dates to UTC). */
+function localIsoDate(date: Date): string {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
 
 @Component({
   selector: 'app-budget-page',
@@ -33,6 +40,57 @@ import { I18nService } from '../../core/i18n/i18n.service';
           </button>
         </div>
       }
+
+      <section class="card space-y-4 p-6">
+        <div>
+          <h2 class="text-[11px] font-bold tracking-[0.15em] text-ink-500 uppercase">
+            {{ i18n.t(activeBudget() ? 'budget.replace' : 'budget.new') }}
+          </h2>
+          @if (activeBudget()) {
+            <p class="mt-1 text-[12px] text-ink-500">{{ i18n.t('budget.replaceHint') }}</p>
+          }
+        </div>
+        <form class="grid gap-3 sm:grid-cols-2 lg:grid-cols-5 lg:items-end" (submit)="$event.preventDefault(); create()">
+          <label class="block text-sm">
+            <span class="text-[12px] font-semibold text-ink-700">{{ i18n.t('budget.amount') }}</span>
+            <input type="number" min="1" step="0.01" inputmode="decimal" required dir="ltr"
+              class="mt-1 w-full rounded-xl border border-sand-200 bg-white px-3 py-2"
+              [value]="amountMad()" (input)="amountMad.set($any($event.target).value)" />
+          </label>
+          <label class="block text-sm">
+            <span class="text-[12px] font-semibold text-ink-700">{{ i18n.t('budget.start') }}</span>
+            <input type="date" required class="mt-1 w-full rounded-xl border border-sand-200 bg-white px-3 py-2"
+              [value]="startsOn()" (input)="startsOn.set($any($event.target).value)" />
+          </label>
+          <label class="block text-sm">
+            <span class="text-[12px] font-semibold text-ink-700">{{ i18n.t('budget.days') }}</span>
+            <input type="number" min="1" max="31" required dir="ltr"
+              class="mt-1 w-full rounded-xl border border-sand-200 bg-white px-3 py-2"
+              [value]="days()" (input)="days.set(+$any($event.target).value)" />
+          </label>
+          <label class="block text-sm">
+            <span class="text-[12px] font-semibold text-ink-700">{{ i18n.t('budget.reservePercent') }}</span>
+            <input type="number" min="0" max="30" step="1" dir="ltr"
+              class="mt-1 w-full rounded-xl border border-sand-200 bg-white px-3 py-2"
+              [value]="reservePercent()" (input)="reservePercent.set(+$any($event.target).value)" />
+          </label>
+          <button type="submit"
+            class="rounded-xl bg-brand-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-brand-700 disabled:opacity-60"
+            [disabled]="creating() || !(+amountMad() > 0) || !startsOn()">
+            {{ creating() ? i18n.t('auth.loading') : i18n.t('budget.create') }}
+          </button>
+        </form>
+        @if (createError()) {
+          <p role="alert" class="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-[12px] font-medium text-red-700">
+            {{ createError() }}
+          </p>
+        }
+        @if (created()) {
+          <p role="status" class="rounded-xl border border-brand-200 bg-brand-50 px-3.5 py-2.5 text-[12px] font-medium text-brand-700">
+            {{ i18n.t('budget.created') }}
+          </p>
+        }
+      </section>
 
       <section class="card space-y-5 p-6">
         <div class="flex items-start justify-between gap-3">
@@ -107,15 +165,21 @@ import { I18nService } from '../../core/i18n/i18n.service';
 export class BudgetPage implements OnInit {
   private readonly budgetService = inject(BudgetService);
   private readonly householdService = inject(HouseholdService);
-  private readonly i18n = inject(I18nService);
+  readonly i18n = inject(I18nService);
 
   readonly budgets = signal<Budget[]>([]);
   readonly activeBudget = signal<Budget | null>(null);
   readonly summary = signal<BudgetSummary | null>(null);
   readonly loading = signal(false);
   readonly failed = signal(false);
-  readonly amountMad = signal('100');
+
+  readonly amountMad = signal('1000');
+  readonly startsOn = signal(localIsoDate(new Date()));
+  readonly days = signal(7);
+  readonly reservePercent = signal(8);
   readonly creating = signal(false);
+  readonly createError = signal<string | null>(null);
+  readonly created = signal(false);
 
   readonly householdId = computed(() => {
     const detail = this.householdService.detail()?.household;
@@ -124,7 +188,19 @@ export class BudgetPage implements OnInit {
   });
 
   ngOnInit(): void {
-    this.load();
+    if (this.householdId()) {
+      this.load();
+      return;
+    }
+    // Opened directly: the household list may not be loaded yet.
+    this.loading.set(true);
+    this.householdService.load().subscribe({
+      next: () => this.load(),
+      error: () => {
+        this.loading.set(false);
+        this.failed.set(true);
+      },
+    });
   }
 
   load(): void {
@@ -135,6 +211,10 @@ export class BudgetPage implements OnInit {
     }
     this.loading.set(true);
     this.failed.set(false);
+    this.budgetService.list(householdId).subscribe({
+      next: (budgets) => this.budgets.set(budgets),
+      error: () => this.failed.set(true),
+    });
     this.budgetService.active(householdId).subscribe({
       next: (budget) => {
         this.activeBudget.set(budget);
@@ -150,43 +230,45 @@ export class BudgetPage implements OnInit {
         });
       },
       error: () => {
+        // 404 simply means "no active budget yet".
         this.activeBudget.set(null);
-        this.budgetService.list(householdId).subscribe({
-          next: (budgets) => {
-            this.budgets.set(budgets);
-            this.summary.set(null);
-            this.loading.set(false);
-          },
-          error: () => {
-            this.loading.set(false);
-            this.failed.set(true);
-          },
-        });
+        this.summary.set(null);
+        this.loading.set(false);
       },
     });
   }
 
   create(): void {
-    const amount = Number(this.amountMad()) || 0;
-    const amountCentimes = Math.round(amount * 100);
-    if (amountCentimes <= 0) {
+    const amountCentimes = Math.round((Number(this.amountMad()) || 0) * 100);
+    const days = Math.min(Math.max(Math.trunc(this.days()) || 1, 1), 31);
+    const reserve = Math.min(Math.max(Number(this.reservePercent()) || 0, 0), 30);
+    if (amountCentimes <= 0 || !this.startsOn()) {
       return;
     }
+    const end = new Date(`${this.startsOn()}T00:00:00`);
+    end.setDate(end.getDate() + days - 1);
+
     this.creating.set(true);
+    this.createError.set(null);
+    this.created.set(false);
     this.budgetService
       .create(this.householdId(), {
         amountCentimes,
-        periodType: 'WEEKLY',
-        startsOn: new Date().toISOString().slice(0, 10),
-        endsOn: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10),
-        reservePercent: 8,
+        periodType: days === 7 ? 'WEEKLY' : 'CUSTOM',
+        startsOn: this.startsOn(),
+        endsOn: localIsoDate(end),
+        reservePercent: reserve,
       })
       .subscribe({
         next: () => {
           this.creating.set(false);
+          this.created.set(true);
           this.load();
         },
-        error: () => this.creating.set(false),
+        error: (err) => {
+          this.creating.set(false);
+          this.createError.set(apiErrorMessage(err, this.i18n.t('common.error')));
+        },
       });
   }
 
