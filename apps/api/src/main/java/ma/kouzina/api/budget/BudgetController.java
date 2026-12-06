@@ -54,6 +54,11 @@ public class BudgetController {
         return budgetService.update(id, principal.id(), request);
     }
 
+    @PostMapping("/budgets/{id}/activate")
+    public BudgetResponse activate(@AuthenticationPrincipal AuthenticatedUser principal, @PathVariable Long id) {
+        return budgetService.activate(id, principal.id());
+    }
+
     @DeleteMapping("/budgets/{id}")
     public ResponseEntity<Void> delete(@AuthenticationPrincipal AuthenticatedUser principal,
             @PathVariable Long id) {

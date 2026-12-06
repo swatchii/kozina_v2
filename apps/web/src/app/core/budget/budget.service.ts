@@ -21,6 +21,10 @@ export class BudgetService {
     return this.http.patch<Budget>(`${API}/budgets/${budgetId}`, payload);
   }
 
+  activate(budgetId: number): Observable<Budget> {
+    return this.http.post<Budget>(`${API}/budgets/${budgetId}/activate`, {});
+  }
+
   remove(budgetId: number): Observable<void> {
     return this.http.delete<void>(`${API}/budgets/${budgetId}`);
   }

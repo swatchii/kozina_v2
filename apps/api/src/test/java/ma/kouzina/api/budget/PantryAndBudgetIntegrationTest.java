@@ -103,6 +103,58 @@ class PantryAndBudgetIntegrationTest {
     }
 
     @Test
+    void budgetCrudReplaceEditReactivateAndDelete() throws Exception {
+        String token = objectMapper.readTree(mockMvc.perform(post("/api/v1/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"email":"crud@kouzina.test","password":"correct-horse-battery","displayName":"Crud","locale":"fr"}
+                                """))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString()).get("accessToken").asText();
+        long householdId = objectMapper.readTree(mockMvc.perform(post("/api/v1/households")
+                        .header("Authorization", "Bearer " + token).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Foyer Crud\"}"))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString()).get("id").asLong();
+
+        String body = """
+                {"amountCentimes":%d,"periodType":"WEEKLY","startsOn":"2026-12-07","endsOn":"2026-12-13","reservePercent":8}
+                """;
+        long first = createBudget(token, householdId, body.formatted(100000));
+        // A second budget replaces the active one (used to violate the one-active-budget index).
+        long second = createBudget(token, householdId, body.formatted(150000));
+        mockMvc.perform(get("/api/v1/households/{id}/budgets/active", householdId).header("Authorization", "Bearer " + token))
+                .andExpect(jsonPath("$.id").value(second));
+
+        mockMvc.perform(patch("/api/v1/budgets/{id}", second).header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"amountCentimes\":120000,\"reservePercent\":10}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.amountCentimes").value(120000))
+                .andExpect(jsonPath("$.reservePercent").value(10));
+        mockMvc.perform(patch("/api/v1/budgets/{id}", second).header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"endsOn\":\"2026-12-01\"}"))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(patch("/api/v1/budgets/{id}", second).header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"reservePercent\":45}"))
+                .andExpect(status().isBadRequest());
+
+        mockMvc.perform(post("/api/v1/budgets/{id}/activate", first).header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.active").value(true));
+        mockMvc.perform(get("/api/v1/households/{id}/budgets/active", householdId).header("Authorization", "Bearer " + token))
+                .andExpect(jsonPath("$.id").value(first));
+
+        mockMvc.perform(delete("/api/v1/budgets/{id}", second).header("Authorization", "Bearer " + token))
+                .andExpect(status().isNoContent());
+        mockMvc.perform(get("/api/v1/households/{id}/budgets", householdId).header("Authorization", "Bearer " + token))
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].id").value(first));
+    }
+
+    private long createBudget(String token, long householdId, String body) throws Exception {
+        return objectMapper.readTree(mockMvc.perform(post("/api/v1/households/{id}/budgets", householdId)
+                        .header("Authorization", "Bearer " + token).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString()).get("id").asLong();
+    }
+
+    @Test
     void budgetSummaryComputesRemainingAndDailyAllowance() throws Exception {
         MvcResult registered = mockMvc.perform(post("/api/v1/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
