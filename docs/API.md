@@ -78,7 +78,7 @@ Base path: `/api/v1`. JSON only. Auth: `Authorization: Bearer <accessToken>` unl
 
 ## Recipes
 
-> **Implementation status (Phase 3):** implemented — recipe search (`q`, `tag`, `slot`, `maxMinutes`) and detail; plan generate / list / get / activate / regenerate / replace / lock / servings; `GET /plans/{id}/shopping-list` and ticking items purchased. Not yet implemented — recipe create/update/delete, favorites, suggestions, `PATCH /plans/{id}`, add/remove meal, manual shopping items, complete/comparison, actual prices. Generation returns `422 NO_ELIGIBLE_RECIPES` when no recipe can be costed (e.g. no approved prices). `seed` is recorded as `0` in v1. Meal `estimatedCost` is the value of the ingredients the meal uses; the plan `estimatedTotal` is the pack-rounded shopping-list cost, so meal costs do not sum to it.
+> **Implementation status (Phase 4):** implemented — recipe search (`q`, `tag`, `slot`, `maxMinutes`) and detail; plan generate / list / get / activate / regenerate / replace / lock / servings; `GET /plans/{id}/shopping-list` and ticking items purchased. Generation accepts `singleStore` and returns server-computed `waste`, `wastePercent`, `seasonalScore`, `storeId`/`storeName`, `substitutions` and a structured `shortfall` (deterministic options). Not yet implemented — recipe create/update/delete, favorites, suggestions, `PATCH /plans/{id}`, add/remove meal, manual shopping items, complete/comparison, actual prices. Generation returns `422 NO_ELIGIBLE_RECIPES` when no recipe can be costed (e.g. no approved prices). Meal `estimatedCost` is the value of the ingredients the meal uses; the plan `estimatedTotal` is the pack-rounded shopping-list cost, so meal costs do not sum to it. The web renders totals from these fields and never computes them.
 
 | Method | Path | Description |
 |---|---|---|
@@ -114,7 +114,6 @@ POST /api/v1/households/12/plans
   "endsOn": "2026-12-13",
   "slots": ["BREAKFAST", "LUNCH", "DINNER"],
   "maxCookMinutes": 45,
-  "useAi": true,
   "singleStore": false
 }
 ```
@@ -123,15 +122,42 @@ POST /api/v1/households/12/plans
 201 Created
 {
   "id": 91,
-  "source": "AI",
-  "feasibility": "FEASIBLE",
-  "seed": 184467,
+  "source": "DETERMINISTIC",
+  "feasibility": "FEASIBLE_WITH_WARNINGS",
+  "seed": 0,
+  "singleStore": true,
   "budget": { "amount": 100000, "currency": "MAD" },
   "reserve": { "amount": 8000, "currency": "MAD" },
-  "estimatedTotal": { "amount": 92700, "currency": "MAD" },
-  "remaining": { "amount": 7300, "currency": "MAD" },
+  "available": { "amount": 92000, "currency": "MAD" },
+  "estimatedTotal": { "amount": 87000, "currency": "MAD" },
+  "remaining": { "amount": 5000, "currency": "MAD" },
+  "waste": { "amount": 6100, "currency": "MAD" },
+  "wastePercent": 7,
+  "seasonalScore": 14,
+  "storeId": 3,
+  "storeName": "Marjane",
   "warnings": [{ "code": "STALE_PRICE", "message": "Prix du poulet daté de 52 jours." }],
-  "meals": [{ "id": 501, "date": "2026-12-07", "slot": "DINNER", "recipe": { "id": 7, "name": "Tajine de poulet" }, "servings": 2, "estimatedCost": { "amount": 4120, "currency": "MAD" }, "locked": false }]
+  "substitutions": [
+    { "date": "2026-12-09", "slot": "DINNER", "fromIngredientId": 12, "fromCode": "chicken_breast",
+      "toIngredientId": 18, "toCode": "sardines", "saved": { "amount": 3800, "currency": "MAD" } }
+  ],
+  "shortfall": null,
+  "meals": [{ "id": 501, "date": "2026-12-07", "slot": "DINNER", "recipe": { "id": 7, "name": "Tajine de poulet", "totalMinutes": 45 }, "servings": 2, "estimatedCost": { "amount": 4120, "currency": "MAD" }, "locked": false }]
+}
+```
+
+When the plan cannot fit, `feasibility` is `INFEASIBLE` and `shortfall` is present:
+
+```json
+{
+  "gap": { "amount": 6000, "currency": "MAD" },
+  "plan": { "amount": 56000, "currency": "MAD" },
+  "available": { "amount": 50000, "currency": "MAD" },
+  "options": [
+    { "code": "INCREASE_BUDGET", "saves": { "amount": 6000, "currency": "MAD" }, "slot": null, "mealCount": null },
+    { "code": "REMOVE_MEALS", "saves": { "amount": 6400, "currency": "MAD" }, "slot": "DINNER", "mealCount": 2 },
+    { "code": "SUBSTITUTE", "saves": { "amount": 3800, "currency": "MAD" }, "fromCode": "chicken_breast", "toCode": "sardines" }
+  ]
 }
 ```
 

@@ -20,6 +20,35 @@ export interface PlanMeal {
   locked: boolean;
 }
 
+export interface PlanSubstitution {
+  date: string;
+  slot: MealSlot;
+  fromIngredientId: number;
+  fromCode: string;
+  toIngredientId: number;
+  toCode: string;
+  saved: Money;
+}
+
+export interface PlanShortfallOption {
+  code: 'INCREASE_BUDGET' | 'REMOVE_MEALS' | 'SUBSTITUTE';
+  saves: Money;
+  slot: MealSlot | null;
+  mealCount: number | null;
+  fromIngredientId: number | null;
+  fromCode: string | null;
+  toIngredientId: number | null;
+  toCode: string | null;
+  message: string;
+}
+
+export interface PlanShortfall {
+  gap: Money;
+  plan: Money;
+  available: Money;
+  options: PlanShortfallOption[];
+}
+
 export interface Plan {
   id: number;
   householdId: number;
@@ -32,12 +61,20 @@ export interface Plan {
   seed: number;
   slots: MealSlot[];
   maxCookMinutes: number;
+  singleStore: boolean;
   budget: Money;
   reserve: Money;
   available: Money;
   estimatedTotal: Money;
   remaining: Money;
+  waste: Money;
+  wastePercent: number;
+  seasonalScore: number;
+  storeId: number | null;
+  storeName: string | null;
   warnings: PlanWarning[];
+  substitutions: PlanSubstitution[];
+  shortfall: PlanShortfall | null;
   meals: PlanMeal[];
 }
 
@@ -60,6 +97,7 @@ export interface GeneratePlanPayload {
   slots?: MealSlot[];
   maxCookMinutes?: number;
   servings?: number;
+  singleStore?: boolean;
 }
 
 export interface RecipeDetail {

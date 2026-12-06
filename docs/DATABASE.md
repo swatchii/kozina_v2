@@ -155,7 +155,7 @@ Constraint: `ends_on >= starts_on`; unique (`household_id`) where `active` — o
 Index: (`household_id`,`starts_on` desc).
 
 ### meal_plans
-`id`, `household_id` cascade, `budget_id` → budgets, `name` varchar(100), `starts_on` date, `ends_on` date, `status` varchar(10) check (`DRAFT`,`ACTIVE`,`ARCHIVED`), `source` varchar(15) check (`AI`,`DETERMINISTIC`,`USER`), `seed` bigint not null (reproducibility), `estimated_total_centimes` bigint, `reserve_centimes` bigint, `created_at`, `updated_at`.
+`id`, `household_id` cascade, `budget_id` → budgets, `name` varchar(100), `starts_on` date, `ends_on` date, `status` varchar(10) check (`DRAFT`,`ACTIVE`,`ARCHIVED`), `source` varchar(15) check (`AI`,`DETERMINISTIC`,`USER`), `seed` bigint not null (reproducibility), `estimated_total_centimes` bigint, `reserve_centimes` bigint, `single_store` boolean default false, `waste_centimes` bigint default 0, `waste_percent` smallint default 0, `seasonal_score` integer default 0, `store_id` → stores null (chosen single store), `substitutions` text default `'[]'` (engine JSON), `shortfall` text null (engine JSON), `created_at`, `updated_at`.
 Index: (`household_id`,`starts_on` desc); unique (`household_id`) where `status='ACTIVE'`.
 
 ### meals

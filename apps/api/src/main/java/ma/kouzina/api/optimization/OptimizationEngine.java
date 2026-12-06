@@ -4,16 +4,19 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.TreeSet;
 
 import ma.kouzina.api.common.money.Money;
 import ma.kouzina.api.optimization.CostModel.Costing;
+import ma.kouzina.api.optimization.CostModel.Totals;
 import ma.kouzina.api.optimization.EngineModels.Catalog;
 import ma.kouzina.api.optimization.EngineModels.Feasibility;
 import ma.kouzina.api.optimization.EngineModels.IneligibleRecipeException;
@@ -22,24 +25,35 @@ import ma.kouzina.api.optimization.EngineModels.NoCandidatesException;
 import ma.kouzina.api.optimization.EngineModels.PlanRequest;
 import ma.kouzina.api.optimization.EngineModels.PlanResult;
 import ma.kouzina.api.optimization.EngineModels.RecipeCandidate;
+import ma.kouzina.api.optimization.EngineModels.Shortfall;
+import ma.kouzina.api.optimization.EngineModels.ShortfallOption;
+import ma.kouzina.api.optimization.EngineModels.Substitution;
 import ma.kouzina.api.optimization.EngineModels.Warning;
 
 /**
- * Deterministic planner v1 (docs/BUDGET-ENGINE.md §6, steps 1-3 and 5).
+ * Deterministic planner (docs/BUDGET-ENGINE.md §6).
  *
  * <ol>
  *   <li>Candidates: hard filters (slot, cook time, diet, exclusions, priceability). Never relaxed.</li>
- *   <li>Seed plan: greedy, each slot takes the recipe with the lowest marginal basket cost.</li>
+ *   <li>Seed plan: greedy, each slot takes the recipe with the lowest marginal basket cost; seasonal ingredients and
+ *       lower waste break ties.</li>
  *   <li>Local search: best strictly-improving single swap until none is left (bounded).</li>
- *   <li>Feasibility report against {@code budget - reserve}.</li>
+ *   <li>Substitutions: when still over budget, curated same-unit swaps with a strictly lower basket cost are applied,
+ *       at most {@value #MAX_SUBSTITUTIONS_PER_MEAL} per meal and {@value #MAX_SUBSTITUTIONS} per plan.</li>
+ *   <li>Report: explicit shortfall with concrete options (raise budget, remove meals, swap ingredients).</li>
  * </ol>
  *
- * <p>No randomness: identical inputs give identical output. Ties break on recipe id. The {@code seed} is recorded
- * for forward compatibility (Phase 4) but v1 does not need it. Substitutions (step 4) arrive in Phase 4.</p>
+ * <p>No randomness: identical inputs give identical output. Ties break deterministically. The {@code seed} is recorded
+ * so a future stochastic planner can replay a plan; the current planner is seed-independent by design.</p>
  */
 public final class OptimizationEngine {
 
     public static final int MAX_ITER = 200;
+    public static final int MAX_SUBSTITUTIONS_PER_MEAL = 3;
+    public static final int MAX_SUBSTITUTIONS = 12;
+
+    private static final int SEASON_ABUNDANT = 2;
+    private static final int SEASON_AVAILABLE = 1;
 
     private final Catalog catalog;
     private final PlanRequest request;
@@ -51,6 +65,9 @@ public final class OptimizationEngine {
     private final Map<String, RecipeCandidate> closestUnpriced = new HashMap<>();
     private final Map<String, Set<Long>> closestMissing = new HashMap<>();
     private final Map<String, Set<Long>> missingBySlot = new HashMap<>();
+    private final Map<String, Long> ingredientIdByCode = new HashMap<>();
+    private final Map<Long, Integer> seasonalByRecipe = new HashMap<>();
+    private final int month;
     private final int varietyCap;
     private boolean varietyRelaxed;
 
@@ -59,7 +76,21 @@ public final class OptimizationEngine {
         this.request = request;
         this.contextWarnings = contextWarnings == null ? List.of() : List.copyOf(contextWarnings);
         this.costModel = new CostModel(catalog, request.pantry(), request.start());
+        this.month = request.start().getMonthValue();
         this.varietyCap = Math.max(1, (int) Math.ceil(request.durationDays() / 3.0));
+        catalog.ingredientCodes().forEach((id, code) -> ingredientIdByCode.put(code, id));
+        for (RecipeCandidate recipe : catalog.recipes().values()) {
+            int score = 0;
+            for (long ingredientId : recipe.perServing().keySet()) {
+                String level = catalog.seasonalityLevel(ingredientId, month);
+                if ("ABUNDANT".equals(level)) {
+                    score += SEASON_ABUNDANT;
+                } else if ("AVAILABLE".equals(level)) {
+                    score += SEASON_AVAILABLE;
+                }
+            }
+            seasonalByRecipe.put(recipe.id(), score);
+        }
         for (String slot : request.slots()) {
             candidatesBySlot.put(slot, selectCandidates(slot));
         }
@@ -82,27 +113,40 @@ public final class OptimizationEngine {
         }
 
         List<MealAssignment> meals = new ArrayList<>();
+        Map<Long, BigDecimal> aggregate = new TreeMap<>();
+        int seasonal = 0;
         for (LocalDate day = request.start(); !day.isAfter(request.end()); day = day.plusDays(1)) {
             for (String slot : request.slots()) {
                 MealAssignment fixed = lockedByKey.get(key(day, slot));
                 if (fixed != null) {
                     meals.add(fixed);
+                    RecipeCandidate recipe = catalog.recipes().get(fixed.recipeId());
+                    if (recipe != null) {
+                        aggregate = costModel.add(aggregate, recipe, fixed.servings());
+                        seasonal += seasonal(recipe.id());
+                    }
                     continue;
                 }
-                long current = costModel.total(meals);
+
                 RecipeCandidate best = null;
-                long bestDelta = Long.MAX_VALUE;
+                long bestTotal = Long.MAX_VALUE;
+                int bestSeasonal = 0;
                 boolean bestOverCap = true;
                 for (RecipeCandidate candidate : candidatesBySlot.get(slot)) {
                     boolean overCap = usage(meals, candidate.id()) >= varietyCap;
-                    List<MealAssignment> trial = new ArrayList<>(meals);
-                    trial.add(new MealAssignment(day, slot, candidate.id(), request.servings(), false));
-                    long delta = costModel.total(trial) - current;
+                    Map<Long, BigDecimal> trial = costModel.add(aggregate, candidate, request.servings());
+                    long total = costModel.totalOf(trial);
+                    int candidateSeasonal = seasonal + seasonal(candidate.id());
                     if (best == null
                             || (bestOverCap && !overCap)
-                            || (bestOverCap == overCap && delta < bestDelta)) {
+                            || (bestOverCap == overCap && total < bestTotal)
+                            || (bestOverCap == overCap && total == bestTotal
+                                    && candidateSeasonal > bestSeasonal)
+                            || (bestOverCap == overCap && total == bestTotal
+                                    && candidateSeasonal == bestSeasonal && candidate.id() < best.id())) {
                         best = candidate;
-                        bestDelta = delta;
+                        bestTotal = total;
+                        bestSeasonal = candidateSeasonal;
                         bestOverCap = overCap;
                     }
                 }
@@ -110,6 +154,8 @@ public final class OptimizationEngine {
                     varietyRelaxed = true;
                 }
                 meals.add(new MealAssignment(day, slot, best.id(), request.servings(), false));
+                aggregate = costModel.add(aggregate, best, request.servings());
+                seasonal = bestSeasonal;
             }
         }
         return finish(localSearch(meals));
@@ -130,16 +176,21 @@ public final class OptimizationEngine {
             throw new IneligibleRecipeException("Aucune autre recette eligible pour ce repas.");
         }
         List<MealAssignment> best = null;
-        long bestTotal = Long.MAX_VALUE;
+        Totals bestTotals = null;
+        int bestSeasonal = 0;
         boolean bestOverCap = true;
         for (RecipeCandidate candidate : pool) {
             List<MealAssignment> trial = new ArrayList<>(meals);
             trial.set(index, target.withRecipe(candidate.id()));
+            Totals totals = costModel.totalsOf(costModel.aggregate(trial));
+            int candidateSeasonal = seasonalScore(trial);
             boolean overCap = usage(trial, candidate.id()) > varietyCap;
-            long total = costModel.total(trial);
-            if (best == null || (bestOverCap && !overCap) || (bestOverCap == overCap && total < bestTotal)) {
+            if (best == null
+                    || (bestOverCap && !overCap)
+                    || (bestOverCap == overCap && better(totals, candidateSeasonal, bestTotals, bestSeasonal))) {
                 best = trial;
-                bestTotal = total;
+                bestTotals = totals;
+                bestSeasonal = candidateSeasonal;
                 bestOverCap = overCap;
             }
         }
@@ -164,30 +215,43 @@ public final class OptimizationEngine {
 
     private List<MealAssignment> localSearch(List<MealAssignment> start) {
         List<MealAssignment> meals = new ArrayList<>(start);
-        long current = costModel.total(meals);
+        Map<Long, BigDecimal> aggregate = costModel.aggregate(meals);
+        Totals current = costModel.totalsOf(aggregate);
+        int currentSeasonal = seasonalScore(meals);
         for (int iteration = 0; iteration < MAX_ITER; iteration++) {
             int bestIndex = -1;
             long bestRecipe = -1;
-            long bestTotal = current;
+            Totals bestTotals = current;
+            int bestSeasonal = currentSeasonal;
+            Map<Long, BigDecimal> bestAggregate = null;
             for (int i = 0; i < meals.size(); i++) {
                 MealAssignment meal = meals.get(i);
                 if (meal.locked()) {
+                    continue;
+                }
+                RecipeCandidate currentRecipe = catalog.recipes().get(meal.recipeId());
+                if (currentRecipe == null) {
                     continue;
                 }
                 for (RecipeCandidate candidate : candidatesFor(meal.slot())) {
                     if (candidate.id() == meal.recipeId()) {
                         continue;
                     }
-                    List<MealAssignment> trial = new ArrayList<>(meals);
-                    trial.set(i, meal.withRecipe(candidate.id()));
-                    if (!varietyRelaxed && usage(trial, candidate.id()) > varietyCap) {
+                    if (!varietyRelaxed && usage(meals, candidate.id()) + 1 > varietyCap) {
                         continue;
                     }
-                    long total = costModel.total(trial);
-                    if (total < bestTotal) {
-                        bestTotal = total;
+                    Map<Long, BigDecimal> trial = costModel.replace(aggregate, currentRecipe, candidate,
+                            meal.servings());
+                    Totals totals = costModel.totalsOf(trial);
+                    int trialSeasonal = currentSeasonal - seasonal(currentRecipe.id()) + seasonal(candidate.id());
+                    if (better(totals, trialSeasonal, bestTotals, bestSeasonal)
+                            || (totals.equals(bestTotals) && trialSeasonal == bestSeasonal
+                                    && candidate.id() < bestRecipe)) {
+                        bestTotals = totals;
+                        bestSeasonal = trialSeasonal;
                         bestIndex = i;
                         bestRecipe = candidate.id();
+                        bestAggregate = trial;
                     }
                 }
             }
@@ -195,18 +259,31 @@ public final class OptimizationEngine {
                 break;
             }
             meals.set(bestIndex, meals.get(bestIndex).withRecipe(bestRecipe));
-            current = bestTotal;
+            aggregate = bestAggregate;
+            current = bestTotals;
+            currentSeasonal = bestSeasonal;
         }
         return meals;
     }
 
     private PlanResult finish(List<MealAssignment> meals) {
-        Costing costing = costModel.cost(meals);
         long reserve = BigDecimal.valueOf(request.budgetCentimes())
                 .multiply(request.reservePercent() == null ? BigDecimal.ZERO : request.reservePercent())
                 .divide(BigDecimal.valueOf(100), 0, RoundingMode.CEILING)
                 .longValueExact();
         long available = request.budgetCentimes() - reserve;
+
+        CostModel model = new CostModel(catalog, request.pantry(), request.start(), request.singleStore());
+        Costing costing = model.cost(meals);
+        List<Substitution> substitutions = List.of();
+        if (costing.totalCentimes() > available) {
+            substitutions = findSubstitutions(meals, available);
+            if (!substitutions.isEmpty()) {
+                model = new CostModel(catalog, request.pantry(), request.start(), request.singleStore(),
+                        substitutions);
+                costing = model.cost(meals);
+            }
+        }
 
         List<Warning> warnings = new ArrayList<>(contextWarnings);
         if (!costing.unpricedIngredientIds().isEmpty()) {
@@ -228,12 +305,24 @@ public final class OptimizationEngine {
                     "Pas assez de recettes eligibles : certaines recettes reviennent plus de "
                             + varietyCap + " fois."));
         }
+        if (request.singleStore() && costing.storeId() == null) {
+            warnings.add(new Warning("SINGLE_STORE_UNAVAILABLE",
+                    "Aucun magasin ne couvre tout le panier : les prix les moins chers par article sont utilises."));
+        }
+        for (Substitution substitution : substitutions) {
+            warnings.add(new Warning("SUBSTITUTION",
+                    substitution.date() + " " + substitution.slot() + " : " + substitution.fromCode() + " -> "
+                            + substitution.toCode() + " (economie "
+                            + Money.of(substitution.savedCentimes()).display() + ")."));
+        }
 
         Feasibility feasibility;
+        Shortfall shortfall = null;
         if (!costing.unpricedIngredientIds().isEmpty()) {
             feasibility = Feasibility.INFEASIBLE;
         } else if (costing.totalCentimes() > available) {
             feasibility = Feasibility.INFEASIBLE;
+            shortfall = shortfall(meals, costing, substitutions, available);
             warnings.add(new Warning("BUDGET_SHORTFALL",
                     "Il manque " + Money.of(costing.totalCentimes() - available).display()
                             + " (plan " + Money.of(costing.totalCentimes()).display()
@@ -242,9 +331,154 @@ public final class OptimizationEngine {
             feasibility = warnings.isEmpty() ? Feasibility.FEASIBLE : Feasibility.FEASIBLE_WITH_WARNINGS;
         }
 
+        int wastePercent = costing.totalCentimes() == 0 ? 0
+                : BigDecimal.valueOf(costing.wasteCentimes())
+                        .multiply(BigDecimal.valueOf(100))
+                        .divide(BigDecimal.valueOf(costing.totalCentimes()), 0, RoundingMode.HALF_UP)
+                        .intValueExact();
+
         return new PlanResult(List.copyOf(meals), costing.mealCostsCentimes(), costing.lines(),
-                costing.totalCentimes(), reserve, available, feasibility, List.copyOf(warnings), request.seed());
+                costing.totalCentimes(), reserve, available, feasibility, List.copyOf(warnings), request.seed(),
+                costing.wasteCentimes(), wastePercent, seasonalScore(meals), costing.storeId(),
+                List.copyOf(substitutions), shortfall);
     }
+
+    // --- substitutions -------------------------------------------------------------------------------------------
+
+    private List<Substitution> findSubstitutions(List<MealAssignment> meals, long available) {
+        List<Substitution> applied = new ArrayList<>();
+        for (int attempt = 0; attempt < MAX_SUBSTITUTIONS; attempt++) {
+            CostModel model = new CostModel(catalog, request.pantry(), request.start(), request.singleStore(), applied);
+            if (model.cost(meals).totalCentimes() <= available) {
+                break;
+            }
+            List<Substitution> candidates = substitutionCandidates(meals, applied);
+            if (candidates.isEmpty()) {
+                break;
+            }
+            applied.add(candidates.get(0));
+        }
+        return List.copyOf(applied);
+    }
+
+    /** Positive-saving swaps that respect per-meal limits, sorted best first. */
+    private List<Substitution> substitutionCandidates(List<MealAssignment> meals, List<Substitution> applied) {
+        CostModel model = new CostModel(catalog, request.pantry(), request.start(), request.singleStore(), applied);
+        long base = model.cost(meals).totalCentimes();
+        List<Substitution> result = new ArrayList<>();
+        for (int index = 0; index < meals.size(); index++) {
+            MealAssignment meal = meals.get(index);
+            if (meal.locked()) {
+                continue;
+            }
+            long perMeal = applied.stream()
+                    .filter(s -> s.date().equals(meal.date()) && s.slot().equals(meal.slot()))
+                    .count();
+            if (perMeal >= MAX_SUBSTITUTIONS_PER_MEAL) {
+                continue;
+            }
+            RecipeCandidate recipe = catalog.recipes().get(meal.recipeId());
+            if (recipe == null) {
+                continue;
+            }
+            for (Map.Entry<Long, BigDecimal> entry : recipe.perServing().entrySet()) {
+                long from = entry.getKey();
+                if (applied.stream().anyMatch(s -> s.date().equals(meal.date()) && s.slot().equals(meal.slot())
+                        && s.fromIngredientId() == from)) {
+                    continue;
+                }
+                String fromCode = catalog.ingredientCodes().get(from);
+                if (fromCode == null) {
+                    continue;
+                }
+                for (Substitutions.Rule rule : Substitutions.forCode(fromCode)) {
+                    if (!Substitutions.dietAllowed(request.requiredDietaryTags(), rule)) {
+                        continue;
+                    }
+                    Long to = ingredientIdByCode.get(rule.toCode());
+                    if (to == null || to == from || request.excludedIngredientIds().contains(to)
+                            || catalog.optionsByIngredient().getOrDefault(to, List.of()).isEmpty()) {
+                        continue;
+                    }
+                    List<Substitution> trial = new ArrayList<>(applied);
+                    trial.add(new Substitution(meal.date(), meal.slot(), from, to, fromCode, rule.toCode(), 0));
+                    long total = new CostModel(catalog, request.pantry(), request.start(), request.singleStore(), trial)
+                            .cost(meals).totalCentimes();
+                    long saved = base - total;
+                    if (saved > 0) {
+                        result.add(new Substitution(meal.date(), meal.slot(), from, to, fromCode, rule.toCode(), saved));
+                    }
+                }
+            }
+        }
+        result.sort(Comparator.comparingLong(Substitution::savedCentimes).reversed()
+                .thenComparing(Substitution::date)
+                .thenComparing(s -> slotOrder(s.slot()))
+                .thenComparingLong(Substitution::fromIngredientId)
+                .thenComparingLong(Substitution::toIngredientId));
+        return result;
+    }
+
+    // --- shortfall ------------------------------------------------------------------------------------------------
+
+    private Shortfall shortfall(List<MealAssignment> meals, Costing costing, List<Substitution> substitutions,
+            long available) {
+        long gap = costing.totalCentimes() - available;
+        if (gap <= 0) {
+            return null;
+        }
+        List<ShortfallOption> options = new ArrayList<>();
+        options.add(new ShortfallOption("INCREASE_BUDGET", gap, null, null, null, null, null, null,
+                "Augmenter le budget de " + Money.of(gap).display() + "."));
+
+        CostModel model = new CostModel(catalog, request.pantry(), request.start(), request.singleStore(),
+                substitutions);
+        Map<String, Long> savingsBySlot = new TreeMap<>();
+        Map<String, Integer> countsBySlot = new TreeMap<>();
+        Set<String> lockedSlots = new TreeSet<>();
+        for (int index = 0; index < meals.size(); index++) {
+            MealAssignment meal = meals.get(index);
+            if (meal.locked()) {
+                lockedSlots.add(meal.slot());
+                continue;
+            }
+            List<MealAssignment> trial = new ArrayList<>(meals);
+            trial.remove(index);
+            long saves = costing.totalCentimes() - model.cost(trial).totalCentimes();
+            if (saves > 0) {
+                savingsBySlot.merge(meal.slot(), saves, Long::sum);
+                countsBySlot.merge(meal.slot(), 1, Integer::sum);
+            }
+        }
+        List<ShortfallOption> removals = new ArrayList<>();
+        for (Map.Entry<String, Long> entry : savingsBySlot.entrySet()) {
+            int count = countsBySlot.getOrDefault(entry.getKey(), 0);
+            long average = entry.getValue() / count;
+            if (average <= 0) {
+                continue;
+            }
+            long need = Math.min(count, (gap + average - 1) / average);
+            long saves = average * need;
+            removals.add(new ShortfallOption("REMOVE_MEALS", saves, entry.getKey(), (int) need, null, null, null,
+                    null, "Retirer " + need + " " + slotLabel(entry.getKey()) + " (environ "
+                            + Money.of(saves).display() + ")."));
+        }
+        removals.sort(Comparator.comparingLong(ShortfallOption::savesCentimes).reversed()
+                .thenComparing(option -> slotOrder(option.slot())));
+        options.addAll(removals);
+
+        List<Substitution> swaps = substitutionCandidates(meals, substitutions);
+        for (Substitution swap : swaps.stream().limit(3).toList()) {
+            options.add(new ShortfallOption("SUBSTITUTE", swap.savedCentimes(), swap.slot(), 1,
+                    swap.fromIngredientId(), swap.toIngredientId(), swap.fromCode(), swap.toCode(),
+                    "Remplacer " + swap.fromCode() + " par " + swap.toCode() + " (economie "
+                            + Money.of(swap.savedCentimes()).display() + ")."));
+        }
+        return new Shortfall(gap, costing.totalCentimes(), available,
+                List.copyOf(options.stream().limit(6).toList()));
+    }
+
+    // --- candidates -----------------------------------------------------------------------------------------------
 
     private List<RecipeCandidate> candidatesFor(String slot) {
         return candidatesBySlot.computeIfAbsent(slot, this::selectCandidates);
@@ -279,6 +513,32 @@ public final class OptimizationEngine {
         return result;
     }
 
+    // --- helpers --------------------------------------------------------------------------------------------------
+
+    private static boolean better(Totals totals, int seasonal, Totals best, int bestSeasonal) {
+        int cost = Long.compare(totals.totalCentimes(), best.totalCentimes());
+        if (cost != 0) {
+            return cost < 0;
+        }
+        int waste = Long.compare(totals.wasteCentimes(), best.wasteCentimes());
+        if (waste != 0) {
+            return waste < 0;
+        }
+        return seasonal > bestSeasonal;
+    }
+
+    private int seasonal(long recipeId) {
+        return seasonalByRecipe.getOrDefault(recipeId, 0);
+    }
+
+    private int seasonalScore(List<MealAssignment> meals) {
+        int score = 0;
+        for (MealAssignment meal : meals) {
+            score += seasonal(meal.recipeId());
+        }
+        return score;
+    }
+
     private static int usage(List<MealAssignment> meals, long recipeId) {
         int count = 0;
         for (MealAssignment meal : meals) {
@@ -294,6 +554,26 @@ public final class OptimizationEngine {
                 .map(id -> Objects.requireNonNullElse(catalog.ingredientCodes().get(id), "#" + id))
                 .sorted()
                 .toList();
+    }
+
+    private static int slotOrder(String slot) {
+        return switch (slot) {
+            case "BREAKFAST" -> 0;
+            case "LUNCH" -> 1;
+            case "DINNER" -> 2;
+            case "SNACK" -> 3;
+            default -> 4;
+        };
+    }
+
+    private static String slotLabel(String slot) {
+        return switch (slot) {
+            case "BREAKFAST" -> "petits-dejeuners";
+            case "LUNCH" -> "dejeuners";
+            case "DINNER" -> "diners";
+            case "SNACK" -> "gouters";
+            default -> slot.toLowerCase(java.util.Locale.ROOT) + "(s)";
+        };
     }
 
     private static String key(LocalDate date, String slot) {

@@ -12,6 +12,8 @@ import java.util.TreeMap;
 
 import ma.kouzina.api.catalog.Ingredient;
 import ma.kouzina.api.catalog.IngredientRepository;
+import ma.kouzina.api.catalog.SeasonalAvailability;
+import ma.kouzina.api.catalog.SeasonalAvailabilityRepository;
 import ma.kouzina.api.optimization.EngineModels.Catalog;
 import ma.kouzina.api.optimization.EngineModels.PriceOption;
 import ma.kouzina.api.optimization.EngineModels.RecipeCandidate;
@@ -32,12 +34,14 @@ public class PlanningCatalogService {
     private final RecipeRepository recipes;
     private final ProductPriceRepository prices;
     private final IngredientRepository ingredients;
+    private final SeasonalAvailabilityRepository seasonality;
 
     public PlanningCatalogService(RecipeRepository recipes, ProductPriceRepository prices,
-            IngredientRepository ingredients) {
+            IngredientRepository ingredients, SeasonalAvailabilityRepository seasonality) {
         this.recipes = recipes;
         this.prices = prices;
         this.ingredients = ingredients;
+        this.seasonality = seasonality;
     }
 
     public Catalog load(LocalDate asOf) {
@@ -49,7 +53,12 @@ public class PlanningCatalogService {
         for (Ingredient ingredient : ingredients.findAll()) {
             codes.put(ingredient.getId(), ingredient.getCode());
         }
-        return new Catalog(candidates, priceOptions(asOf), codes);
+        Map<Long, Map<Integer, String>> seasonal = new TreeMap<>();
+        for (SeasonalAvailability entry : seasonality.findAll()) {
+            seasonal.computeIfAbsent(entry.getIngredientId(), k -> new TreeMap<>())
+                    .put(entry.getMonth().intValue(), entry.getLevel());
+        }
+        return new Catalog(candidates, priceOptions(asOf), codes, seasonal);
     }
 
     public Map<Long, List<PriceOption>> priceOptions(LocalDate asOf) {
@@ -62,8 +71,9 @@ public class PlanningCatalogService {
             }
             Long ingredientId = price.getProduct().getIngredient().getId();
             byIngredient.computeIfAbsent(ingredientId, k -> new ArrayList<>()).add(new PriceOption(
-                    productId, ingredientId, price.getProduct().getPackSize(),
-                    price.getPriceCentimes(), price.getObservedOn()));
+                    productId, ingredientId,
+                    price.getProduct().getStore() == null ? null : price.getProduct().getStore().getId(),
+                    price.getProduct().getPackSize(), price.getPriceCentimes(), price.getObservedOn()));
         }
         return byIngredient;
     }

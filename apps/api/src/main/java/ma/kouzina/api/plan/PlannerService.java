@@ -17,6 +17,8 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import ma.kouzina.api.budget.Budget;
 import ma.kouzina.api.budget.BudgetRepository;
+import ma.kouzina.api.catalog.Store;
+import ma.kouzina.api.catalog.StoreRepository;
 import ma.kouzina.api.common.error.ApiException;
 import ma.kouzina.api.common.error.ErrorCode;
 import ma.kouzina.api.common.money.Money;
@@ -29,6 +31,8 @@ import ma.kouzina.api.optimization.EngineModels.MealAssignment;
 import ma.kouzina.api.optimization.EngineModels.NoCandidatesException;
 import ma.kouzina.api.optimization.EngineModels.PlanRequest;
 import ma.kouzina.api.optimization.EngineModels.PlanResult;
+import ma.kouzina.api.optimization.EngineModels.Shortfall;
+import ma.kouzina.api.optimization.EngineModels.Substitution;
 import ma.kouzina.api.optimization.EngineModels.Warning;
 import ma.kouzina.api.optimization.OptimizationEngine;
 import ma.kouzina.api.pantry.PantryItem;
@@ -63,6 +67,10 @@ public class PlannerService {
     private static final int MAX_PLAN_DAYS = 31;
     private static final TypeReference<List<PlanResponse.PlanWarning>> WARNINGS = new TypeReference<>() {
     };
+    private static final TypeReference<List<Substitution>> SUBSTITUTIONS = new TypeReference<>() {
+    };
+    private static final TypeReference<Shortfall> SHORTFALL = new TypeReference<>() {
+    };
 
     private final MealPlanRepository plans;
     private final HouseholdService households;
@@ -74,6 +82,7 @@ public class PlannerService {
     private final PlanningCatalogService catalogService;
     private final RecipeRepository recipes;
     private final ShoppingListService shopping;
+    private final StoreRepository stores;
     private final ObjectMapper json;
     private final Clock clock;
 
@@ -81,7 +90,7 @@ public class PlannerService {
             BudgetRepository budgets, UserPreferenceRepository preferences,
             UserExcludedIngredientRepository exclusions, PantryItemRepository pantry,
             PlanningCatalogService catalogService, RecipeRepository recipes, ShoppingListService shopping,
-            ObjectMapper json, Clock clock) {
+            StoreRepository stores, ObjectMapper json, Clock clock) {
         this.plans = plans;
         this.households = households;
         this.members = members;
@@ -92,6 +101,7 @@ public class PlannerService {
         this.catalogService = catalogService;
         this.recipes = recipes;
         this.shopping = shopping;
+        this.stores = stores;
         this.json = json;
         this.clock = clock;
     }
@@ -141,6 +151,7 @@ public class PlannerService {
         plan.setSlots(String.join(",", slots));
         plan.setMaxCookMinutes(maxCook);
         plan.setServings(servings);
+        plan.setSingleStore(Boolean.TRUE.equals(request.singleStore()));
 
         PlanResult result = run(plan, engine -> engine.generate(List.of()));
         for (MealAssignment assignment : result.meals()) {
@@ -248,7 +259,7 @@ public class PlannerService {
 
         PlanRequest request = new PlanRequest(plan.getBudgetCentimes(), plan.getReservePercent(),
                 plan.getStartsOn(), plan.getEndsOn(), plan.getSlotList(), plan.getServings(),
-                plan.getMaxCookMinutes(), diet, excluded, pantryQty, plan.getSeed());
+                plan.getMaxCookMinutes(), diet, excluded, pantryQty, plan.getSeed(), plan.isSingleStore());
         Catalog catalog = catalogService.load(plan.getStartsOn());
         try {
             return call.apply(new OptimizationEngine(catalog, request, context));
@@ -311,8 +322,14 @@ public class PlannerService {
         plan.setEstimatedTotalCentimes(result.estimatedTotalCentimes());
         plan.setReserveCentimes(result.reserveCentimes());
         plan.setFeasibility(result.feasibility().name());
+        plan.setWasteCentimes(result.wasteCentimes());
+        plan.setWastePercent(result.wastePercent());
+        plan.setSeasonalScore(result.seasonalScore());
+        plan.setStoreId(result.storeId());
         try {
             plan.setWarnings(json.writeValueAsString(result.warnings()));
+            plan.setSubstitutions(json.writeValueAsString(result.substitutions()));
+            plan.setShortfall(result.shortfall() == null ? null : json.writeValueAsString(result.shortfall()));
         } catch (JsonProcessingException e) {
             throw new IllegalStateException(e);
         }
@@ -364,8 +381,13 @@ public class PlannerService {
         String currency = plan.getCurrency();
         long available = plan.getBudgetCentimes() - plan.getReserveCentimes();
         List<PlanResponse.PlanWarning> warnings;
+        List<Substitution> substitutions;
+        Shortfall shortfall;
         try {
             warnings = json.readValue(plan.getWarnings(), WARNINGS);
+            substitutions = json.readValue(
+                    plan.getSubstitutions() == null ? "[]" : plan.getSubstitutions(), SUBSTITUTIONS);
+            shortfall = plan.getShortfall() == null ? null : json.readValue(plan.getShortfall(), SHORTFALL);
         } catch (JsonProcessingException e) {
             throw new IllegalStateException(e);
         }
@@ -376,15 +398,41 @@ public class PlannerService {
                                 m.getRecipe().getTotalMinutes()),
                         m.getServings(), Money.of(m.getEstimatedCostCentimes(), currency), m.isLocked()))
                 .toList();
+        String storeName = plan.getStoreId() == null ? null
+                : stores.findById(plan.getStoreId()).map(Store::getName).orElse(null);
         return new PlanResponse(plan.getId(), plan.getHousehold().getId(), plan.getName(), plan.getStartsOn(),
                 plan.getEndsOn(), plan.getStatus(), plan.getSource(), plan.getFeasibility(), plan.getSeed(),
-                plan.getSlotList(), plan.getMaxCookMinutes(),
+                plan.getSlotList(), plan.getMaxCookMinutes(), plan.isSingleStore(),
                 Money.of(plan.getBudgetCentimes(), currency),
                 Money.of(plan.getReserveCentimes(), currency),
                 Money.of(available, currency),
                 Money.of(plan.getEstimatedTotalCentimes(), currency),
                 Money.of(available - plan.getEstimatedTotalCentimes(), currency),
-                warnings, meals);
+                Money.of(plan.getWasteCentimes(), currency), plan.getWastePercent(), plan.getSeasonalScore(),
+                plan.getStoreId(), storeName, warnings, substitutionResponses(substitutions, currency),
+                shortfallResponse(shortfall, currency), meals);
+    }
+
+    private static List<PlanResponse.SubstitutionResponse> substitutionResponses(List<Substitution> substitutions,
+            String currency) {
+        return substitutions.stream()
+                .map(s -> new PlanResponse.SubstitutionResponse(s.date(), s.slot(), s.fromIngredientId(),
+                        s.fromCode(), s.toIngredientId(), s.toCode(), Money.of(s.savedCentimes(), currency)))
+                .toList();
+    }
+
+    private static PlanResponse.ShortfallResponse shortfallResponse(Shortfall shortfall, String currency) {
+        if (shortfall == null) {
+            return null;
+        }
+        List<PlanResponse.ShortfallOptionResponse> options = shortfall.options().stream()
+                .map(o -> new PlanResponse.ShortfallOptionResponse(o.code(), Money.of(o.savesCentimes(), currency),
+                        o.slot(), o.mealCount(), o.fromIngredientId(), o.fromCode(), o.toIngredientId(), o.toCode(),
+                        o.message()))
+                .toList();
+        return new PlanResponse.ShortfallResponse(Money.of(shortfall.gapCentimes(), currency),
+                Money.of(shortfall.planCentimes(), currency),
+                Money.of(shortfall.availableCentimes(), currency), options);
     }
 
     private static ApiException badRequest(String message) {

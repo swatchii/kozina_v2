@@ -30,16 +30,33 @@ public final class EngineModels {
     public record PriceOption(
             long productId,
             long ingredientId,
+            Long storeId,
             BigDecimal packSize,
             long priceCentimes,
             LocalDate observedOn) {
+
+        public PriceOption(long productId, long ingredientId, BigDecimal packSize, long priceCentimes,
+                LocalDate observedOn) {
+            this(productId, ingredientId, null, packSize, priceCentimes, observedOn);
+        }
     }
 
     /** Catalog snapshot the engine works on. */
     public record Catalog(
             Map<Long, RecipeCandidate> recipes,
             Map<Long, List<PriceOption>> optionsByIngredient,
-            Map<Long, String> ingredientCodes) {
+            Map<Long, String> ingredientCodes,
+            Map<Long, Map<Integer, String>> seasonality) {
+
+        public Catalog(Map<Long, RecipeCandidate> recipes, Map<Long, List<PriceOption>> optionsByIngredient,
+                Map<Long, String> ingredientCodes) {
+            this(recipes, optionsByIngredient, ingredientCodes, Map.of());
+        }
+
+        /** ABUNDANT / AVAILABLE / IMPORTED for an ingredient in a month, or null when unknown. */
+        public String seasonalityLevel(long ingredientId, int month) {
+            return seasonality.getOrDefault(ingredientId, Map.of()).get(month);
+        }
     }
 
     public record PlanRequest(
@@ -53,7 +70,15 @@ public final class EngineModels {
             Set<String> requiredDietaryTags,
             Set<Long> excludedIngredientIds,
             Map<Long, BigDecimal> pantry,
-            long seed) {
+            long seed,
+            boolean singleStore) {
+
+        public PlanRequest(long budgetCentimes, BigDecimal reservePercent, LocalDate start, LocalDate end,
+                List<String> slots, int servings, int maxCookMinutes, Set<String> requiredDietaryTags,
+                Set<Long> excludedIngredientIds, Map<Long, BigDecimal> pantry, long seed) {
+            this(budgetCentimes, reservePercent, start, end, slots, servings, maxCookMinutes,
+                    requiredDietaryTags, excludedIngredientIds, pantry, seed, false);
+        }
 
         public int durationDays() {
             return (int) (end.toEpochDay() - start.toEpochDay()) + 1;
@@ -75,12 +100,44 @@ public final class EngineModels {
             BigDecimal purchaseQty,
             long packCount,
             Long productId,
+            Long storeId,
             long unitPriceCentimes,
             long lineTotalCentimes,
             boolean priced) {
     }
 
     public record Warning(String code, String message) {
+    }
+
+    /** A cheaper ingredient swap surfaced to the user; the recipe itself is unchanged. */
+    public record Substitution(
+            LocalDate date,
+            String slot,
+            long fromIngredientId,
+            long toIngredientId,
+            String fromCode,
+            String toCode,
+            long savedCentimes) {
+    }
+
+    public record ShortfallOption(
+            String code,
+            long savesCentimes,
+            String slot,
+            Integer mealCount,
+            Long fromIngredientId,
+            Long toIngredientId,
+            String fromCode,
+            String toCode,
+            String message) {
+    }
+
+    /** Why the plan is over budget, with concrete deterministic options (docs/BUDGET-ENGINE.md step 5). */
+    public record Shortfall(
+            long gapCentimes,
+            long planCentimes,
+            long availableCentimes,
+            List<ShortfallOption> options) {
     }
 
     public record PlanResult(
@@ -92,7 +149,13 @@ public final class EngineModels {
             long availableCentimes,
             Feasibility feasibility,
             List<Warning> warnings,
-            long seed) {
+            long seed,
+            long wasteCentimes,
+            int wastePercent,
+            int seasonalScore,
+            Long storeId,
+            List<Substitution> substitutions,
+            Shortfall shortfall) {
 
         public long remainingCentimes() {
             return availableCentimes - estimatedTotalCentimes;

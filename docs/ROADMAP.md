@@ -60,21 +60,25 @@ docker compose -f infra/docker-compose.yml up --build   # register/login works i
 
 Known limits, deliberately left for later phases:
 - The seed catalog has **no prices** (by design). Until real prices are reported and approved, generation answers `422 NO_ELIGIBLE_RECIPES` naming the missing ingredients. The gate test uses test-only price fixtures that are rolled back.
-- Substitutions, shortfall options ("remove N dinners"), waste metric, single-store mode and the `seed` parameter are Phase 4; v1 records `seed = 0` and is deterministic without it.
+- Substitutions, shortfall options, waste metric and single-store mode were delivered in Phase 4. The `seed` parameter is accepted but v1 remains fully deterministic without it and records `seed = 0`.
 - Not built yet: user recipe CRUD, favorites, `/recipes/suggestions`, add/remove meal, plan rename/archive, manual shopping items, shopping completion and estimate-vs-actual (shopping mode, Phase 6), budget `spent` from completed lists.
 - Diet, exclusions and pantry come from the household owner; equipment filtering is not applied (recipes have no equipment data).
 - Server warning messages are in French only; the UI labels are translated.
 
-## Phase 4 — Budget intelligence
+## Phase 4 — Budget intelligence (complete)
 
-- Substitution graph + cost deltas
-- Waste metric + seasonal preference
-- Shortfall explanations ("remove N dinners", "swap X→Y")
-- Single-store mode
-- Property-based tests for invariants I1–I7, golden-file determinism
-- Performance budget: <300 ms for 7×3 with 200 recipes
+- [x] Substitution graph + cost deltas (diet/allergen-safe, same base unit, strictly cheaper, max 3/meal and 12/plan, locked meals untouched, always surfaced)
+- [x] Waste metric (value of purchased-but-unused quantity, percent) + seasonal preference (Moroccan month-by-month availability seeded in `V10`)
+- [x] Shortfall explanations: structured `INCREASE_BUDGET` / `REMOVE_MEALS {slot,count}` / `SUBSTITUTE {from,to}`, measured on the real basket, sorted, capped at 6
+- [x] Single-store mode: cheapest store covering the whole basket, ties by store id, `SINGLE_STORE_UNAVAILABLE` fallback to cheapest-per-item
+- [x] Property-based tests for invariants I1–I7 (`OptimizationEnginePropertiesTest`) and a reviewed golden file (`plan-7x3.snapshot`)
+- [x] Persistence: `single_store`, `waste_*`, `seasonal_score`, `substitutions` JSON, `shortfall` JSON, `store_id` (`V10`)
+- [x] Angular planner: single-store toggle, waste/store/seasonal totals, substitutions list, localized shortfall options (fr/ar/en)
+- [x] Performance budget: `OptimizationEnginePerformanceTest` asserts 7×3 over 200 recipes under 300 ms after warm-up
 
 **Gate:** engine invariants suite green; deterministic output across runs and JVM versions.
+
+**Status:** gate green — `OptimizationEngineTest` (14 unit tests), `OptimizationEnginePropertiesTest` (40 generated catalogs, I1–I7), `OptimizationEngineGoldenTest` (reproducible snapshot) and `OptimizationEnginePerformanceTest` pass; `PlanApiIntegrationTest` verifies budget intelligence end-to-end against PostgreSQL (V10 applied, diagnostics persisted and reloaded, shortfall explicit). Backend `./mvnw verify` and web `npm run build` / `npm test` green.
 
 ## Phase 5 — AI integration
 

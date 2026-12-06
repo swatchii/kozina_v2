@@ -197,6 +197,47 @@ class PlanApiIntegrationTest {
         assertThat(detail.get("missingPrices").size()).isGreaterThan(0);
     }
 
+    @Test
+    void budgetIntelligenceIsPersistedAndShortfallExplainsTheGap() throws Exception {
+        insertFixturePrices();
+        String token = register("intel@kouzina.test");
+        long householdId = createHouseholdWithTwoAdults(token);
+        createBudget(token, householdId, 100_000);
+
+        JsonNode plan = json(perform(post("/api/v1/households/{id}/plans", householdId), token, """
+                {"startsOn":"2026-12-07","endsOn":"2026-12-09","slots":["BREAKFAST","LUNCH","DINNER"],"maxCookMinutes":45,"singleStore":true}
+                """).andExpect(status().isCreated()));
+        assertThat(plan.get("singleStore").asBoolean()).isTrue();
+        assertThat(plan.get("waste").get("amount").asLong()).isGreaterThanOrEqualTo(0);
+        assertThat(plan.get("wastePercent").asInt()).isBetween(0, 100);
+        assertThat(plan.get("seasonalScore").asInt()).isGreaterThanOrEqualTo(0);
+        assertThat(plan.get("substitutions").isArray()).isTrue();
+        assertThat(plan.hasNonNull("shortfall")).isFalse();
+        assertThat(plan.get("warnings").toString()).doesNotContain("BUDGET_SHORTFALL");
+
+        long planId = plan.get("id").asLong();
+        JsonNode reloaded = json(mockMvc.perform(get("/api/v1/plans/{id}", planId)
+                .header("Authorization", "Bearer " + token)).andExpect(status().isOk()));
+        assertThat(reloaded.get("singleStore").asBoolean()).isTrue();
+        assertThat(reloaded.at("/waste/amount").asLong()).isEqualTo(plan.at("/waste/amount").asLong());
+        assertThat(reloaded.at("/wastePercent").asInt()).isEqualTo(plan.at("/wastePercent").asInt());
+
+        // 2 MAD cannot cover three days for two adults: the gap and deterministic options must be explicit.
+        String poorToken = register("shortfall@kouzina.test");
+        long poorHousehold = createHouseholdWithTwoAdults(poorToken);
+        createBudget(poorToken, poorHousehold, 200);
+        JsonNode broken = json(perform(post("/api/v1/households/{id}/plans", poorHousehold), poorToken, """
+                {"startsOn":"2026-12-07","endsOn":"2026-12-09","slots":["LUNCH","DINNER"],"maxCookMinutes":45}
+                """).andExpect(status().isCreated()));
+        assertThat(broken.get("feasibility").asText()).isEqualTo("INFEASIBLE");
+        assertThat(broken.hasNonNull("shortfall")).isTrue();
+        assertThat(broken.at("/shortfall/gap/amount").asLong()).isPositive();
+        assertThat(broken.at("/shortfall/options/0/code").asText()).isEqualTo("INCREASE_BUDGET");
+        assertThat(broken.at("/shortfall/options/0/saves/amount").asLong())
+                .isEqualTo(broken.at("/shortfall/gap/amount").asLong());
+        assertThat(broken.get("warnings").toString()).contains("BUDGET_SHORTFALL");
+    }
+
     // --- helpers -------------------------------------------------------------------------------------------------
 
     private JsonNode assertListMatchesPlan(String token, long planId, long planTotal) throws Exception {

@@ -27,17 +27,24 @@ record PlanRequest(
 ```java
 record PlanResult(
     List<PlannedMeal> meals,
-    ShoppingPlan shopping,
-    Money estimatedTotal,
-    Money reserve,
-    Money remaining,
+    List<Long> mealCostsCentimes,        // value consumed by each meal (does not sum to the basket)
+    List<ShoppingLine> shopping,         // required, pantry, purchase, packs, product, store, unit/total, priced
+    long estimatedTotalCentimes,
+    long reserveCentimes,
+    long availableCentimes,
     Feasibility feasibility,             // FEASIBLE | FEASIBLE_WITH_WARNINGS | INFEASIBLE
-    List<Warning> warnings,              // e.g. allergen risk, missing price, budget shortfall
-    long seed
+    List<Warning> warnings,              // e.g. stale price, single-store fallback, substitution, shortfall
+    long seed,
+    long wasteCentimes,                  // purchased-but-unused value (pack rounding)
+    int wastePercent,                    // waste / estimatedTotal, rounded
+    int seasonalScore,                   // ABUNDANT = 2, AVAILABLE = 1 per recipe ingredient
+    Long storeId,                        // chosen single store, or null
+    List<Substitution> substitutions,    // date, slot, from/to ingredient + code, saved
+    Shortfall shortfall                  // gap, plan, available, <= 6 deterministic options
 )
 ```
 
-`ShoppingPlan` lines carry: required qty, pantry deduction, purchase qty (pack-rounded), chosen product (store, pack size, price), line cost, and the reasoning tag (`REUSED`, `CHEAPEST`, `SUBSTITUTED`).
+`ShoppingLine` carries: required qty, pantry deduction, purchase qty (pack-rounded), chosen product (store, pack size, price), line cost, and `priced`.
 
 ## 3. Invariants (must always hold)
 
@@ -59,18 +66,19 @@ For each ingredient `i` and candidate product set `P(i)`:
 cost(i, storeMode) = min over p ∈ P(i) of packs(required_i − pantry_i, p.packSize) × p.latestApprovedPrice
 ```
 
-- With `singleStore=true`, the store is chosen first (minimizing total basket cost across candidate stores), then all products come from it.
+- With `singleStore=true`, the engine first tries each store that can supply **every** needed ingredient and keeps the one with the lowest pack-rounded basket total (ties by store id), then all lines come from it. If no store covers the whole basket, it falls back to the cheapest product per ingredient, returns no store and emits `SINGLE_STORE_UNAVAILABLE`; it never drops an ingredient silently.
 - Pack rounding per ingredient (not per recipe) is what makes reuse pay off: buying 1 kg of lentils once is cheaper than 3 × 250 g.
+- `waste = Σ lineTotal × (purchaseQty − netQty) / purchaseQty`, i.e. the money paid for food the plan will not consume. `wastePercent = round(waste / total × 100)`.
 - Prices older than `MAX_PRICE_AGE_DAYS` (default 45) are accepted but flagged `STALE`; if no price exists at all the ingredient is unpriceable → excluded from candidates.
 
 ## 5. Objective (lexicographic, not a single score)
 
-1. **Feasibility** — total ≤ budget − reserve.
-2. **Waste** — minimize purchased-but-unused quantity (grams/ml equivalents; pieces by count).
-3. **Cost** — lower total.
-4. **Variety** — penalize repeating a recipe more than `ceil(days / 3)` times.
-5. **Preference fit** — cuisine match, dislikes already excluded.
-6. **Effort** — total cook minutes above the cap is forbidden; below it, mild preference for faster meals.
+1. **Feasibility** — total ≤ budget − reserve (hard for `FEASIBLE*`).
+2. **Cost** — lower pack-rounded basket total.
+3. **Waste** — among equal totals, less purchased-but-unused value.
+4. **Seasonality** — among equal cost and waste, prefer recipes built from in-season ingredients (`ABUNDANT` 2, `AVAILABLE` 1).
+5. **Variety** — penalize repeating a recipe more than `ceil(days / 3)` times; relaxed with a warning only when it makes a slot impossible.
+6. **Preference fit** — cuisine match; dislikes are already hard exclusions.
 
 Ties break deterministically by `(recipeId, ingredientId)` ordering.
 
@@ -100,22 +108,24 @@ for iteration in 1..MAX_ITER (default 200):
 Complexity: `O(MAX_ITER × meals × candidates × costEval)`. `costEval` is cached per `(ingredient, qty)` bucket; full basket cost is recomputed only for changed ingredients.
 
 ### Step 4 — Substitutions (when still infeasible)
-A curated substitution graph (`ProteinSubstitution`, etc.) with cost ratios:
-`chicken ↔ sardines ↔ eggs ↔ lentils/chickpeas`, `fresh tomato ↔ canned concentrate` (in recipes where acceptable), seasonal vegetable swaps.
-Each substitution is accepted only if: diet/allergen safe, cost strictly lower, recipe still valid. At most `MAX_SUBSTITUTIONS` (default 3) per meal; each is surfaced to the user, never silent.
+A curated, same-base-unit substitution graph (`Substitutions.java`) is tried: `chicken_breast ↔ sardines`, `lentil ↔ chickpea`, `rice ↔ pasta`, `tomato ↔ tomato_concentrate`, and similar.
+Each substitution is accepted only if: it respects diet and allergen constraints (`GLUTEN_FREE`, `LACTOSE_FREE`, `LOW_CARB`, vegetarian/vegan), the resulting basket cost is **strictly lower**, and the recipe is still valid. At most `MAX_SUBSTITUTIONS_PER_MEAL` (3) per meal and `MAX_SUBSTITUTIONS` (12) per plan. Locked meals are never touched. Every applied swap is returned in `substitutions` and named in a `SUBSTITUTION` warning — never silent.
 
 ### Step 5 — Feasibility report
-If after steps 3–4 the total still exceeds the cap, return `INFEASIBLE` with an explicit gap:
+If after steps 3–4 the total still exceeds the cap, return `INFEASIBLE` with an explicit, structured gap; nothing is shrunk silently:
 
-```
-Shortfall: 60 DH (plan 560 DH, budget 500 DH)
-Options:
-  - remove 2 dinners (saves ~64 DH)
-  - swap chicken → sardines on Thu (saves ~38 DH)
-  - increase budget by 60 DH
+```json
+{
+  "gap": "60,00 MAD", "plan": "560,00 MAD", "available": "500,00 MAD",
+  "options": [
+    { "code": "INCREASE_BUDGET", "saves": "60,00 MAD" },
+    { "code": "REMOVE_MEALS", "slot": "DINNER", "mealCount": 2, "saves": "64,00 MAD" },
+    { "code": "SUBSTITUTE", "fromCode": "chicken_breast", "toCode": "sardines", "saves": "38,00 MAD" }
+  ]
+}
 ```
 
-No silent shrinking of portions.
+Options are recomputed by removing meals or applying one more substitution and measuring the real basket delta, sorted by saving, capped at 6. `INCREASE_BUDGET` always comes first and equals the gap. The same information is also emitted as a French `BUDGET_SHORTFALL` warning; the web client renders the structured option codes in the user's locale.
 
 ## 7. Reserve buffer
 
@@ -141,8 +151,8 @@ No silent shrinking of portions.
 
 ## 10. Test plan (critical)
 
-- Unit: pack rounding, pantry clamping, reserve math, integer totals, substitution acceptance rules.
-- Property-based: for random valid inputs, I1–I7 hold; `estimatedTotal ≤ available` whenever `FEASIBLE*`.
-- Golden files: fixed seed + fixture catalog ⇒ byte-identical `PlanResult` JSON.
-- Regression: the example from the brief (1000 MAD, 7 days, 2 adults, 3 meals, ≤45 min) must be feasible and reproducible.
-- Performance: 7 days × 3 meals, 200-recipe pool under 300 ms on a laptop-class CPU.
+- Unit (`OptimizationEngineTest`, `CostModelTest`): pack rounding, pantry clamping, reserve math, integer totals, substitution acceptance rules and diet safety, single-store basket and fallback, waste, shortfall options.
+- Property-based (`OptimizationEnginePropertiesTest`, deterministic random seed): generated catalogs/requests, I1–I7 hold; `estimatedTotal ≤ available` whenever `FEASIBLE*`.
+- Golden file (`OptimizationEngineGoldenTest`): a fixed catalog produces the reviewed snapshot in `src/test/resources/golden/plan-7x3.snapshot`; regenerate with `-DwriteGolden=true` and review the diff.
+- Regression (`PlanApiIntegrationTest`): the brief's example (1000 MAD, 7 days, 2 adults, 3 meals, ≤45 min) is feasible and reproducible; budget intelligence survives persistence.
+- Performance (`OptimizationEnginePerformanceTest`): 7 days × 3 meals, 200-recipe pool under 300 ms after warm-up.

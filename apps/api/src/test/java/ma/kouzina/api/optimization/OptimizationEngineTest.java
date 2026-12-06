@@ -17,6 +17,8 @@ import ma.kouzina.api.optimization.EngineModels.PlanResult;
 import ma.kouzina.api.optimization.EngineModels.PriceOption;
 import ma.kouzina.api.optimization.EngineModels.RecipeCandidate;
 import ma.kouzina.api.optimization.EngineModels.ShoppingLine;
+import ma.kouzina.api.optimization.EngineModels.Substitution;
+import ma.kouzina.api.optimization.EngineModels.Warning;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -70,6 +72,32 @@ class OptimizationEngineTest {
 
     private static PlanRequest request(long budget) {
         return request(budget, Map.of(), Set.of(), 45);
+    }
+
+    private static Catalog substitutionCatalog() {
+        RecipeCandidate chicken = recipe(CHICKEN_TAJINE, 45, Set.of("DINNER"), Set.of(),
+                Map.of(CHICKEN, "150"));
+        Map<Long, List<PriceOption>> options = new TreeMap<>();
+        options.put(CHICKEN, List.of(option(301, CHICKEN, "1000", 6_000)));
+        options.put(8L, List.of(option(801, 8L, "1000", 1_500)));
+        return new Catalog(Map.of(CHICKEN_TAJINE, chicken), options,
+                Map.of(CHICKEN, "chicken_breast", 8L, "sardines"));
+    }
+
+    /** Store 1 is cheaper per item but misses oil; store 2 covers the whole basket at a higher total. */
+    private static Catalog storeCatalog() {
+        RecipeCandidate lentils = recipe(LENTILS, 35, Set.of("DINNER"), Set.of("VEGETARIAN", "VEGAN"),
+                Map.of(LENTIL, "100", TOMATO, "50", OIL, "10"));
+        Map<Long, List<PriceOption>> options = new TreeMap<>();
+        options.put(LENTIL, List.of(
+                option(101, LENTIL, "500", 500, 1L),
+                option(103, LENTIL, "500", 900, 2L)));
+        options.put(TOMATO, List.of(
+                option(501, TOMATO, "1000", 400, 1L),
+                option(502, TOMATO, "1000", 700, 2L)));
+        options.put(OIL, List.of(option(601, OIL, "1000", 100, 2L)));
+        return new Catalog(Map.of(LENTILS, lentils), options,
+                Map.of(LENTIL, "lentil", TOMATO, "tomato", OIL, "olive_oil"));
     }
 
     @Test
@@ -157,6 +185,64 @@ class OptimizationEngineTest {
         assertThat(plan.feasibility()).isEqualTo(Feasibility.INFEASIBLE);
         assertThat(plan.warnings()).extracting(EngineModels.Warning::code).contains("BUDGET_SHORTFALL");
         assertThat(plan.meals()).hasSize(21); // no silent shrinking
+        assertThat(plan.shortfall()).isNotNull();
+        assertThat(plan.shortfall().gapCentimes()).isPositive();
+        assertThat(plan.shortfall().options()).extracting(EngineModels.ShortfallOption::code)
+                .contains("INCREASE_BUDGET", "REMOVE_MEALS");
+        assertThat(plan.shortfall().options().get(0).savesCentimes())
+                .isEqualTo(plan.shortfall().gapCentimes());
+    }
+
+    @Test
+    void substitutionsOnlyApplyWhenOverBudgetAndAreSurfaced() {
+        Catalog catalog = substitutionCatalog();
+        PlanRequest tight = new PlanRequest(3_000, new BigDecimal("8"), START, START, List.of("DINNER"), 1, 60,
+                Set.of(), Set.of(), Map.of(), 0L);
+        PlanResult plan = new OptimizationEngine(catalog, tight, List.of()).generate(List.of());
+
+        assertThat(plan.substitutions()).hasSize(1);
+        Substitution swap = plan.substitutions().get(0);
+        assertThat(swap.fromCode()).isEqualTo("chicken_breast");
+        assertThat(swap.toCode()).isEqualTo("sardines");
+        assertThat(swap.savedCentimes()).isPositive();
+        assertThat(plan.estimatedTotalCentimes()).isEqualTo(1_500);
+        assertThat(plan.estimatedTotalCentimes()).isLessThanOrEqualTo(plan.availableCentimes());
+        assertThat(plan.warnings()).extracting(Warning::code).contains("SUBSTITUTION");
+
+        PlanRequest ample = new PlanRequest(100_000, new BigDecimal("8"), START, START, List.of("DINNER"), 1, 60,
+                Set.of(), Set.of(), Map.of(), 0L);
+        PlanResult untouched = new OptimizationEngine(catalog, ample, List.of()).generate(List.of());
+        assertThat(untouched.substitutions()).isEmpty();
+        assertThat(untouched.warnings()).extracting(Warning::code).doesNotContain("SUBSTITUTION");
+    }
+
+    @Test
+    void singleStoreUsesOneStoreForTheWholeBasket() {
+        Catalog catalog = storeCatalog();
+        PlanRequest mixed = new PlanRequest(100_000, BigDecimal.ZERO, START, START, List.of("DINNER"), 1, 60,
+                Set.of(), Set.of(), Map.of(), 0L, false);
+        PlanResult cheapestPerItem = new OptimizationEngine(catalog, mixed, List.of()).evaluate(
+                List.of(new MealAssignment(START, "DINNER", LENTILS, 1, false)));
+        assertThat(cheapestPerItem.estimatedTotalCentimes()).isEqualTo(1_000);
+        assertThat(cheapestPerItem.storeId()).isNull();
+
+        PlanRequest oneStore = new PlanRequest(100_000, BigDecimal.ZERO, START, START, List.of("DINNER"), 1, 60,
+                Set.of(), Set.of(), Map.of(), 0L, true);
+        PlanResult single = new OptimizationEngine(catalog, oneStore, List.of()).evaluate(
+                List.of(new MealAssignment(START, "DINNER", LENTILS, 1, false)));
+        assertThat(single.storeId()).isEqualTo(2L);
+        assertThat(single.estimatedTotalCentimes()).isEqualTo(1_700);
+        assertThat(single.shopping()).allSatisfy(line -> assertThat(line.storeId()).isEqualTo(2L));
+    }
+
+    @Test
+    void wasteIsTheValueOfPurchasedButUnusedQuantity() {
+        PlanResult plan = new OptimizationEngine(catalog(), request(100_000), List.of()).evaluate(
+                List.of(new MealAssignment(START, "BREAKFAST", OMELETTE, 2, false)));
+        // 4 eggs of a 12-pack (1600) = 1067; 160 g of a 1000 g tomato pack (600) = 504.
+        assertThat(plan.wasteCentimes()).isEqualTo(1_571);
+        assertThat(plan.wastePercent()).isEqualTo(71);
+        assertThat(plan.estimatedTotalCentimes()).isEqualTo(2_200);
     }
 
     @Test
@@ -225,5 +311,10 @@ class OptimizationEngineTest {
 
     private static PriceOption option(long productId, long ingredientId, String packSize, long price) {
         return new PriceOption(productId, ingredientId, new BigDecimal(packSize), price, LocalDate.of(2026, 12, 1));
+    }
+
+    private static PriceOption option(long productId, long ingredientId, String packSize, long price, long storeId) {
+        return new PriceOption(productId, ingredientId, storeId, new BigDecimal(packSize), price,
+                LocalDate.of(2026, 12, 1));
     }
 }

@@ -35,7 +35,7 @@ public class PlanController {
     public ResponseEntity<PlanResponse> generate(@AuthenticationPrincipal AuthenticatedUser principal,
             @PathVariable Long id, @Valid @RequestBody(required = false) GeneratePlanRequest request) {
         GeneratePlanRequest body = request == null
-                ? new GeneratePlanRequest(null, null, null, null, null, null, null, null)
+                ? new GeneratePlanRequest(null, null, null, null, null, null, null, null, null)
                 : request;
         return ResponseEntity.status(HttpStatus.CREATED).body(planner.generate(id, principal.id(), body));
     }

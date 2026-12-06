@@ -23,5 +23,6 @@ public record GeneratePlanRequest(
         @Min(10) @Max(180) Integer maxCookMinutes,
         @Min(1) @Max(20) Integer servings,
         @Positive Long budgetCentimes,
-        @DecimalMin("0") @DecimalMax("30") BigDecimal reservePercent) {
+        @DecimalMin("0") @DecimalMax("30") BigDecimal reservePercent,
+        Boolean singleStore) {
 }

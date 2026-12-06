@@ -10,7 +10,9 @@ import {
   MealSlot,
   Plan,
   PlanMeal,
+  PlanShortfallOption,
   PlanSummary,
+  PlanSubstitution,
   RecipeDetail,
 } from '../../core/plan/plan.models';
 import { PlanService } from '../../core/plan/plan.service';
@@ -74,6 +76,16 @@ interface DayColumn {
             }
           </div>
         </fieldset>
+        <div class="rounded-2xl bg-sand-50 px-4 py-3">
+          <label class="flex items-start gap-2.5 text-sm">
+            <input type="checkbox" class="mt-0.5" [checked]="singleStore()"
+              (change)="singleStore.set($any($event.target).checked)" />
+            <span>
+              <span class="font-semibold text-ink-800">{{ i18n.t('plan.singleStore') }}</span>
+              <span class="mt-0.5 block text-[12px] leading-relaxed text-ink-600">{{ i18n.t('plan.singleStoreHint') }}</span>
+            </span>
+          </label>
+        </div>
         <button type="button"
           class="rounded-xl bg-brand-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-brand-700 disabled:opacity-60"
           [disabled]="busy() || slots().length === 0" (click)="generate()">
@@ -122,7 +134,7 @@ interface DayColumn {
             </div>
           </div>
 
-          <dl class="grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-5">
+          <dl class="grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
             @for (row of totals(p); track row.key) {
               <div class="rounded-2xl bg-sand-50 px-4 py-3">
                 <dt class="text-[11px] font-bold tracking-[0.12em] text-ink-500 uppercase">{{ i18n.t(row.key) }}</dt>
@@ -131,6 +143,33 @@ interface DayColumn {
             }
           </dl>
           <p class="text-[11px] leading-relaxed text-ink-500">{{ i18n.t('plan.totalHint') }}</p>
+
+          @if (p.shortfall; as shortfall) {
+            <div class="rounded-2xl border border-red-200 bg-red-50/70 p-4">
+              <h3 class="text-sm font-bold text-red-800">{{ i18n.t('plan.shortfall') }}</h3>
+              <p class="mt-1 text-[12px] text-red-700">
+                {{ i18n.t('plan.shortfall.increase', { amount: money(shortfall.gap) }) }} ·
+                {{ i18n.t('plan.total') }} {{ money(shortfall.plan) }} / {{ i18n.t('plan.available') }} {{ money(shortfall.available) }}
+              </p>
+              <p class="mt-1 text-[11px] text-red-700/80">{{ i18n.t('plan.shortfallHint') }}</p>
+              <ul class="mt-2 space-y-1.5">
+                @for (option of shortfall.options; track $index) {
+                  <li class="rounded-xl bg-white/70 px-3 py-2 text-[12px] text-red-800">{{ shortfallText(option) }}</li>
+                }
+              </ul>
+            </div>
+          }
+
+          @if (p.substitutions.length > 0) {
+            <div class="rounded-2xl border border-brand-200 bg-brand-50/60 p-4">
+              <h3 class="text-sm font-bold text-brand-800">{{ i18n.t('plan.substitutions') }}</h3>
+              <ul class="mt-2 space-y-1 text-[12px] text-brand-800">
+                @for (s of p.substitutions; track $index) {
+                  <li>{{ substitutionText(s) }}</li>
+                }
+              </ul>
+            </div>
+          }
 
           @if (p.warnings.length > 0) {
             <ul class="space-y-1.5">
@@ -245,6 +284,7 @@ export class PlannerPage implements OnInit {
   readonly startsOn = signal(new Date().toISOString().slice(0, 10));
   readonly days = signal(7);
   readonly maxMinutes = signal(45);
+  readonly singleStore = signal(false);
   readonly slots = signal<MealSlot[]>(['BREAKFAST', 'LUNCH', 'DINNER']);
 
   readonly history = signal<PlanSummary[]>([]);
@@ -302,6 +342,7 @@ export class PlannerPage implements OnInit {
         endsOn: end.toISOString().slice(0, 10),
         slots: ALL_SLOTS.filter((s) => this.slots().includes(s)),
         maxCookMinutes: this.maxMinutes(),
+        singleStore: this.singleStore(),
       }),
       true,
     );
@@ -337,13 +378,48 @@ export class PlannerPage implements OnInit {
   }
 
   totals(p: Plan): { key: string; value: string }[] {
-    return [
+    const rows = [
       { key: 'plan.budget', value: this.money(p.budget) },
       { key: 'plan.reserve', value: this.money(p.reserve) },
       { key: 'plan.available', value: this.money(p.available) },
       { key: 'plan.total', value: this.money(p.estimatedTotal) },
       { key: 'plan.remaining', value: this.money(p.remaining) },
+      { key: 'plan.waste', value: `${this.money(p.waste)} (${p.wastePercent}%)` },
     ];
+    if (p.storeName) {
+      rows.push({ key: 'plan.store', value: p.storeName });
+    }
+    if (p.seasonalScore > 0) {
+      rows.push({ key: 'plan.seasonal', value: `${p.seasonalScore}` });
+    }
+    return rows;
+  }
+
+  shortfallText(option: PlanShortfallOption): string {
+    if (option.code === 'INCREASE_BUDGET') {
+      return this.i18n.t('plan.shortfall.increase', { amount: this.money(option.saves) });
+    }
+    if (option.code === 'REMOVE_MEALS') {
+      return this.i18n.t('plan.shortfall.remove', {
+        count: option.mealCount ?? 0,
+        slot: option.slot ? this.i18n.t('slot.' + option.slot) : '',
+        amount: this.money(option.saves),
+      });
+    }
+    return this.i18n.t('plan.shortfall.swap', {
+      from: option.fromCode ?? '',
+      to: option.toCode ?? '',
+      amount: this.money(option.saves),
+    });
+  }
+
+  substitutionText(s: PlanSubstitution): string {
+    return `${s.date} · ${this.i18n.t('slot.' + s.slot)} — ` +
+      this.i18n.t('plan.substitutionLine', {
+        from: s.fromCode,
+        to: s.toCode,
+        amount: this.money(s.saved),
+      });
   }
 
   dayLabel(date: string): string {

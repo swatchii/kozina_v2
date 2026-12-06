@@ -89,6 +89,29 @@ public class MealPlan {
     @Column(nullable = false)
     private Integer servings;
 
+    @Column(name = "single_store", nullable = false)
+    private boolean singleStore;
+
+    @Column(name = "waste_centimes", nullable = false)
+    private long wasteCentimes;
+
+    @Column(name = "waste_percent", nullable = false)
+    private int wastePercent;
+
+    @Column(name = "seasonal_score", nullable = false)
+    private int seasonalScore;
+
+    /** JSON array of engine substitutions; written only by PlannerService. */
+    @Column(nullable = false, columnDefinition = "text")
+    private String substitutions = "[]";
+
+    /** JSON shortfall report, null when the plan fits the budget. */
+    @Column(columnDefinition = "text")
+    private String shortfall;
+
+    @Column(name = "store_id")
+    private Long storeId;
+
     @OneToMany(mappedBy = "plan", cascade = CascadeType.ALL, orphanRemoval = true)
     @OrderBy("mealDate asc, position asc, id asc")
     private List<Meal> meals = new ArrayList<>();
@@ -251,6 +274,62 @@ public class MealPlan {
 
     public void setServings(Integer servings) {
         this.servings = servings;
+    }
+
+    public boolean isSingleStore() {
+        return singleStore;
+    }
+
+    public void setSingleStore(boolean singleStore) {
+        this.singleStore = singleStore;
+    }
+
+    public long getWasteCentimes() {
+        return wasteCentimes;
+    }
+
+    public void setWasteCentimes(long wasteCentimes) {
+        this.wasteCentimes = wasteCentimes;
+    }
+
+    public int getWastePercent() {
+        return wastePercent;
+    }
+
+    public void setWastePercent(int wastePercent) {
+        this.wastePercent = wastePercent;
+    }
+
+    public int getSeasonalScore() {
+        return seasonalScore;
+    }
+
+    public void setSeasonalScore(int seasonalScore) {
+        this.seasonalScore = seasonalScore;
+    }
+
+    public String getSubstitutions() {
+        return substitutions;
+    }
+
+    public void setSubstitutions(String substitutions) {
+        this.substitutions = substitutions;
+    }
+
+    public String getShortfall() {
+        return shortfall;
+    }
+
+    public void setShortfall(String shortfall) {
+        this.shortfall = shortfall;
+    }
+
+    public Long getStoreId() {
+        return storeId;
+    }
+
+    public void setStoreId(Long storeId) {
+        this.storeId = storeId;
     }
 
     public List<Meal> getMeals() {
