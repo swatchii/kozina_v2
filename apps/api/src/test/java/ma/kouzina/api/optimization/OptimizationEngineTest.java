@@ -202,8 +202,14 @@ class OptimizationEngineTest {
         Catalog unpriced = new Catalog(full.recipes(), Map.of(), full.ingredientCodes());
         assertThatThrownBy(() -> new OptimizationEngine(unpriced, request(100_000), List.of()).generate(List.of()))
                 .isInstanceOf(NoCandidatesException.class)
-                .satisfies(ex -> assertThat(((NoCandidatesException) ex).missingPriceIngredients())
-                        .contains("eggs", "tomato"));
+                .satisfies(ex -> {
+                    NoCandidatesException e = (NoCandidatesException) ex;
+                    assertThat(e.slot()).isEqualTo("BREAKFAST");
+                    // Only the breakfast recipe's ingredients, not every recipe's.
+                    assertThat(e.missingPriceIngredients()).containsExactly("eggs", "tomato");
+                    assertThat(e.closestRecipe()).isEqualTo("r" + OMELETTE);
+                    assertThat(e.closestRecipeMissing()).containsExactly("eggs", "tomato");
+                });
     }
 
     private static ShoppingLine line(PlanResult result, long ingredientId) {

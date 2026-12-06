@@ -47,6 +47,10 @@ public final class OptimizationEngine {
     private final CostModel costModel;
     private final Map<String, List<RecipeCandidate>> candidatesBySlot = new LinkedHashMap<>();
     private final Set<Long> missingPriceIngredients = new TreeSet<>();
+    /** Per slot: missing-price ingredients of the otherwise-eligible recipe that is closest to being usable. */
+    private final Map<String, RecipeCandidate> closestUnpriced = new HashMap<>();
+    private final Map<String, Set<Long>> closestMissing = new HashMap<>();
+    private final Map<String, Set<Long>> missingBySlot = new HashMap<>();
     private final int varietyCap;
     private boolean varietyRelaxed;
 
@@ -69,7 +73,11 @@ public final class OptimizationEngine {
         }
         for (String slot : request.slots()) {
             if (candidatesBySlot.get(slot).isEmpty()) {
-                throw new NoCandidatesException(slot, codes(missingPriceIngredients));
+                RecipeCandidate closest = closestUnpriced.get(slot);
+                throw new NoCandidatesException(slot,
+                        codes(missingBySlot.getOrDefault(slot, Set.of())),
+                        closest == null ? null : closest.name(),
+                        closest == null ? List.of() : codes(closestMissing.get(slot)));
             }
         }
 
@@ -258,6 +266,12 @@ public final class OptimizationEngine {
                             .toList();
                     if (!unpriceable.isEmpty()) {
                         missingPriceIngredients.addAll(unpriceable);
+                        missingBySlot.computeIfAbsent(slot, s -> new TreeSet<>()).addAll(unpriceable);
+                        Set<Long> current = closestMissing.get(slot);
+                        if (current == null || unpriceable.size() < current.size()) {
+                            closestUnpriced.put(slot, recipe);
+                            closestMissing.put(slot, new TreeSet<>(unpriceable));
+                        }
                         return;
                     }
                     result.add(recipe);

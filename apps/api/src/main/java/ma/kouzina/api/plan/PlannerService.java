@@ -253,12 +253,18 @@ public class PlannerService {
         try {
             return call.apply(new OptimizationEngine(catalog, request, context));
         } catch (NoCandidatesException ex) {
-            String message = ex.missingPriceIngredients().isEmpty()
-                    ? "Aucune recette ne respecte vos contraintes (regime, exclusions, temps de cuisson) pour le creneau "
-                            + ex.slot() + ". Assouplissez une contrainte."
-                    : "Aucune recette ne peut etre chiffree pour le creneau " + ex.slot()
-                            + " : il manque des prix approuves pour " + String.join(", ", ex.missingPriceIngredients())
-                            + ". Signalez des prix pour ces ingredients.";
+            String message;
+            if (ex.missingPriceIngredients().isEmpty()) {
+                message = "Aucune recette ne respecte vos contraintes (regime, exclusions, temps de cuisson) pour le creneau "
+                        + ex.slot() + ". Assouplissez une contrainte.";
+            } else {
+                message = "Aucune recette ne peut encore etre chiffree pour le creneau " + ex.slot()
+                        + " : il manque des prix approuves.";
+                if (ex.closestRecipe() != null) {
+                    message += " Recette la plus proche : « " + ex.closestRecipe() + " » — il suffit d'ajouter le prix de : "
+                            + String.join(", ", ex.closestRecipeMissing()) + ".";
+                }
+            }
             throw new ApiException(ErrorCode.NO_ELIGIBLE_RECIPES, HttpStatus.UNPROCESSABLE_ENTITY, message);
         } catch (IneligibleRecipeException ex) {
             throw new ApiException(ErrorCode.VALIDATION_FAILED, HttpStatus.UNPROCESSABLE_ENTITY, ex.getMessage());

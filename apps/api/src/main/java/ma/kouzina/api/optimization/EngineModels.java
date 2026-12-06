@@ -104,11 +104,28 @@ public final class EngineModels {
 
         private final String slot;
         private final List<String> missingPriceIngredients;
+        private final String closestRecipe;
+        private final List<String> closestRecipeMissing;
 
-        public NoCandidatesException(String slot, List<String> missingPriceIngredients) {
+        /**
+         * @param missingPriceIngredients unpriced ingredients of this slot's otherwise-eligible recipes
+         * @param closestRecipe the eligible recipe with the fewest unpriced ingredients, or null
+         */
+        public NoCandidatesException(String slot, List<String> missingPriceIngredients, String closestRecipe,
+                List<String> closestRecipeMissing) {
             super("No eligible recipe for slot " + slot);
             this.slot = slot;
             this.missingPriceIngredients = List.copyOf(missingPriceIngredients);
+            this.closestRecipe = closestRecipe;
+            this.closestRecipeMissing = List.copyOf(closestRecipeMissing);
+        }
+
+        public String closestRecipe() {
+            return closestRecipe;
+        }
+
+        public List<String> closestRecipeMissing() {
+            return closestRecipeMissing;
         }
 
         public String slot() {
