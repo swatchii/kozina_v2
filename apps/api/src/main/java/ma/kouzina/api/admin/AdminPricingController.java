@@ -1,9 +1,14 @@
 package ma.kouzina.api.admin;
 
+import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 
 import jakarta.validation.Valid;
 import ma.kouzina.api.pricing.PriceCollectionService;
+import ma.kouzina.api.pricing.bulletin.BulletinImportRun;
+import ma.kouzina.api.pricing.bulletin.BulletinImportService;
 import ma.kouzina.api.pricing.dto.PriceCollectionDtos.ChecklistItem;
 import ma.kouzina.api.pricing.dto.PriceCollectionDtos.ImportReferenceRequest;
 import ma.kouzina.api.pricing.dto.PriceCollectionDtos.ReferencePriceResponse;
@@ -24,9 +29,11 @@ import org.springframework.web.bind.annotation.RestController;
 public class AdminPricingController {
 
     private final PriceCollectionService collection;
+    private final BulletinImportService bulletins;
 
-    public AdminPricingController(PriceCollectionService collection) {
+    public AdminPricingController(PriceCollectionService collection, BulletinImportService bulletins) {
         this.collection = collection;
+        this.bulletins = bulletins;
     }
 
     @GetMapping("/checklist")
@@ -49,5 +56,27 @@ public class AdminPricingController {
     public List<ReferencePriceResponse> importReference(@AuthenticationPrincipal AuthenticatedUser principal,
             @Valid @RequestBody ImportReferenceRequest request) {
         return collection.importReference(principal.id(), request);
+    }
+
+    /** Runs the automatic bulletin import now; returns only the rows created by this run. */
+    @PostMapping("/bulletin/run")
+    public List<BulletinRunResponse> runBulletin() {
+        return bulletins.run("MANUAL").stream().map(this::toResponse).toList();
+    }
+
+    @GetMapping("/bulletin/runs")
+    public List<BulletinRunResponse> bulletinRuns() {
+        return bulletins.recent().stream().map(this::toResponse).toList();
+    }
+
+    public record BulletinRunResponse(Long id, String status, String trigger, String articleUrl, String articleTitle,
+            LocalDate publishedOn, int importedCount, int skippedCount, Map<String, Object> details, String error,
+            Instant createdAt) {
+    }
+
+    private BulletinRunResponse toResponse(BulletinImportRun run) {
+        return new BulletinRunResponse(run.getId(), run.getStatus(), run.getTrigger(), run.getArticleUrl(),
+                run.getArticleTitle(), run.getPublishedOn(), run.getImportedCount(), run.getSkippedCount(),
+                bulletins.details(run), run.getError(), run.getCreatedAt());
     }
 }

@@ -7,6 +7,9 @@ spring:
     properties:
       hibernate:
         format_sql: true
+app:
+  bulletin:
+    enabled: ${BULLETIN_IMPORT_ENABLED:true}
 logging:
   level:
     ma.kouzina: DEBUG

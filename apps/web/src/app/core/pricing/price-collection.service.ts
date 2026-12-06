@@ -64,6 +64,23 @@ export interface ReferenceImport {
   rows: { ingredientCode: string; minCentimes: number; maxCentimes: number }[];
 }
 
+export interface BulletinRun {
+  id: number;
+  status: 'OK' | 'PARTIAL' | 'EMPTY' | 'FAILED';
+  trigger: 'SCHEDULED' | 'MANUAL';
+  articleUrl?: string | null;
+  articleTitle?: string | null;
+  publishedOn?: string | null;
+  importedCount: number;
+  skippedCount: number;
+  details: {
+    imported?: { code: string; minCentimes: number; maxCentimes: number; completedFrom?: string | null }[];
+    skipped?: { code?: string | null; reason: string; snippet?: string | null }[];
+  };
+  error?: string | null;
+  createdAt: string;
+}
+
 @Injectable({ providedIn: 'root' })
 export class PriceCollectionService {
   private readonly http = inject(HttpClient);
@@ -78,5 +95,13 @@ export class PriceCollectionService {
 
   importReference(payload: ReferenceImport): Observable<ReferencePrice[]> {
     return this.http.post<ReferencePrice[]>(`${API}/reference-prices`, payload);
+  }
+
+  bulletinRuns(): Observable<BulletinRun[]> {
+    return this.http.get<BulletinRun[]>(`${API}/bulletin/runs`);
+  }
+
+  runBulletin(): Observable<BulletinRun[]> {
+    return this.http.post<BulletinRun[]>(`${API}/bulletin/run`, {});
   }
 }

@@ -5,6 +5,7 @@ import { Store } from '../../core/catalog/catalog.models';
 import { CatalogService } from '../../core/catalog/catalog.service';
 import { I18nService } from '../../core/i18n/i18n.service';
 import {
+  BulletinRun,
   ChecklistItem,
   PriceCollectionService,
   ShelfPriceEntry,
@@ -134,6 +135,56 @@ interface RowInput {
         }
       </section>
 
+      <!-- Automatic bulletin import -->
+      <section class="card space-y-4 p-6">
+        <div class="flex flex-wrap items-start gap-3">
+          <div class="min-w-0 flex-1">
+            <h2 class="text-[11px] font-bold tracking-[0.15em] text-ink-500 uppercase">{{ i18n.t('adm.auto') }}</h2>
+            <p class="mt-1 text-[12px] text-ink-500">{{ i18n.t('adm.autoHint') }}</p>
+          </div>
+          <button type="button"
+            class="rounded-xl border border-sand-200 bg-white px-3 py-1.5 text-xs font-semibold text-ink-700 hover:border-brand-200 disabled:opacity-60"
+            [disabled]="busy()" (click)="runBulletin()">
+            {{ i18n.t('adm.runNow') }}
+          </button>
+        </div>
+        @if (lastRunMessage()) {
+          <p role="status" class="text-[12px] text-ink-700">{{ lastRunMessage() }}</p>
+        }
+        @if (runs().length === 0) {
+          <p class="text-[12px] text-ink-500">{{ i18n.t('adm.noRuns') }}</p>
+        } @else {
+          <ul class="divide-y divide-sand-200/70">
+            @for (run of runs(); track run.id) {
+              <li class="py-2.5">
+                <div class="flex flex-wrap items-center gap-2 text-[12px]">
+                  <span class="rounded-full px-2 py-0.5 text-[10px] font-semibold"
+                    [class.bg-green-50]="run.status === 'OK'" [class.text-green-700]="run.status === 'OK'"
+                    [class.bg-amber-50]="run.status === 'PARTIAL' || run.status === 'EMPTY'"
+                    [class.text-amber-700]="run.status === 'PARTIAL' || run.status === 'EMPTY'"
+                    [class.bg-red-50]="run.status === 'FAILED'" [class.text-red-700]="run.status === 'FAILED'">
+                    {{ i18n.t('adm.status.' + run.status) }}
+                  </span>
+                  <span class="text-ink-500" dir="ltr">{{ run.publishedOn ?? run.createdAt.slice(0, 10) }}</span>
+                  @if (run.articleUrl) {
+                    <a class="min-w-0 truncate font-semibold text-brand-700" [href]="run.articleUrl" target="_blank" rel="noopener">
+                      {{ run.articleTitle }}
+                    </a>
+                  }
+                  <span class="text-ink-500">· {{ i18n.t('adm.runCounts', { ok: run.importedCount, skip: run.skippedCount }) }}</span>
+                </div>
+                @if (run.error) {
+                  <p class="mt-1 text-[11px] text-red-700">{{ run.error }}</p>
+                }
+                @for (s of run.details.skipped ?? []; track $index) {
+                  <p class="mt-1 text-[11px] text-amber-800">{{ s.code }} — {{ s.reason }}</p>
+                }
+              </li>
+            }
+          </ul>
+        }
+      </section>
+
       <!-- Wholesale bulletin -->
       <section class="card space-y-4 p-6">
         <div>
@@ -207,6 +258,8 @@ export class AdminPricesPage implements OnInit {
   readonly sourceUrl = signal('https://www.casaprestations.ma/');
   readonly lines = signal('');
   readonly imported = signal<number | null>(null);
+  readonly runs = signal<BulletinRun[]>([]);
+  readonly lastRunMessage = signal<string | null>(null);
 
   readonly pricedCount = computed(() => this.items().filter((i) => i.priced).length);
   readonly visible = computed(() => this.items().filter((i) => !this.onlyMissing() || !i.priced));
@@ -266,6 +319,24 @@ export class AdminPricesPage implements OnInit {
       error: (err) => this.fail(err),
     });
     this.loadChecklist();
+    this.loadRuns();
+  }
+
+  runBulletin(): void {
+    this.run(this.pricing.runBulletin(), (created) => {
+      this.lastRunMessage.set(
+        created.length === 0 ? this.i18n.t('adm.nothingNew') : this.i18n.t('adm.runDone', { n: created.length }),
+      );
+      this.loadRuns();
+      this.loadChecklist();
+    });
+  }
+
+  private loadRuns(): void {
+    this.pricing.bulletinRuns().subscribe({
+      next: (runs) => this.runs.set(runs),
+      error: (err) => this.fail(err),
+    });
   }
 
   storeProducts(item: ChecklistItem) {
