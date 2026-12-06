@@ -11,5 +11,6 @@ public enum ErrorCode {
     CONFLICT,
     RATE_LIMITED,
     BUDGET_INFEASIBLE,
+    NO_ELIGIBLE_RECIPES,
     INTERNAL_ERROR
 }

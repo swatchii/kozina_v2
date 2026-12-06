@@ -99,7 +99,7 @@ import { I18nService } from '../../core/i18n/i18n.service';
               </li>
             }
           </ul>
-        )}
+        }
       </section>
     </div>
   `,

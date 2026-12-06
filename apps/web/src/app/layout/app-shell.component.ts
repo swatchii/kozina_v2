@@ -145,14 +145,14 @@ interface NavItem {
           class="fixed inset-x-0 bottom-0 z-20 border-t border-sand-200/80 bg-white/90 px-3 pt-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))] backdrop-blur lg:hidden"
           [attr.aria-label]="i18n.t('nav.menu')"
         >
-          <div class="mx-auto flex max-w-sm items-stretch justify-around">
+          <div class="mx-auto flex max-w-md items-stretch justify-around">
             @for (item of mobileNav; track item.route) {
               <a
                 [routerLink]="item.route"
                 routerLinkActive="text-brand-700"
                 [routerLinkActiveOptions]="{ exact: item.route === '/app/dashboard' }"
                 ariaCurrentWhenActive="page"
-                class="flex flex-1 flex-col items-center gap-1 rounded-xl px-3 py-2 text-[10px] font-semibold text-ink-500 transition hover:text-brand-700"
+                class="flex min-w-0 flex-1 flex-col items-center gap-1 rounded-xl px-1 py-2 text-center text-[10px] leading-tight font-semibold text-ink-500 transition hover:text-brand-700"
               >
                 <svg viewBox="0 0 24 24" class="size-5" fill="none" aria-hidden="true">
                   @for (path of item.paths; track path) {
@@ -201,13 +201,13 @@ export class AppShellComponent {
     {
       labelKey: 'nav.planner',
       route: '/app/planner',
-      ready: false,
+      ready: true,
       paths: ['M4 6h16v15H4z', 'M8 3v4m8-4v4', 'M4 10h16', 'M9 15h3'],
     },
     {
       labelKey: 'nav.shopping',
       route: '/app/shopping',
-      ready: false,
+      ready: true,
       paths: ['M4 5h2l2.2 10.2a2 2 0 0 0 2 1.6h7.6a2 2 0 0 0 2-1.6L21 8H7', 'M10 21h.01M18 21h.01'],
     },
     {
@@ -233,7 +233,19 @@ export class AppShellComponent {
     },
   ];
 
-  readonly mobileNav = this.navItems.filter((item) => item.ready);
+  /** Settings is left out of the bottom bar: the dashboard links to it. */
+  private static readonly MOBILE_ROUTES = [
+    '/app/dashboard',
+    '/app/planner',
+    '/app/shopping',
+    '/app/pantry',
+    '/app/budget',
+    '/app/catalog',
+  ];
+
+  readonly mobileNav = this.navItems.filter(
+    (item) => item.ready && AppShellComponent.MOBILE_ROUTES.includes(item.route),
+  );
 
   logout(): void {
     this.auth.logout().subscribe({

@@ -78,6 +78,8 @@ Base path: `/api/v1`. JSON only. Auth: `Authorization: Bearer <accessToken>` unl
 
 ## Recipes
 
+> **Implementation status (Phase 3):** implemented — recipe search (`q`, `tag`, `slot`, `maxMinutes`) and detail; plan generate / list / get / activate / regenerate / replace / lock / servings; `GET /plans/{id}/shopping-list` and ticking items purchased. Not yet implemented — recipe create/update/delete, favorites, suggestions, `PATCH /plans/{id}`, add/remove meal, manual shopping items, complete/comparison, actual prices. Generation returns `422 NO_ELIGIBLE_RECIPES` when no recipe can be costed (e.g. no approved prices). `seed` is recorded as `0` in v1. Meal `estimatedCost` is the value of the ingredients the meal uses; the plan `estimatedTotal` is the pack-rounded shopping-list cost, so meal costs do not sum to it.
+
 | Method | Path | Description |
 |---|---|---|
 | GET | `/recipes?q=&cuisine=&tags=&maxMinutes=&page=` | search/filter |

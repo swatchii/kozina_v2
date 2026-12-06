@@ -19,4 +19,15 @@ public interface ProductPriceRepository extends JpaRepository<ProductPrice, Long
     List<ProductPrice> findByStatusOrderByCreatedAtDesc(String status);
 
     List<ProductPrice> findBySubmittedByOrderByCreatedAtDesc(Long userId);
+
+    /** Approved observations up to a date, newest first; callers keep the first row per product. */
+    @org.springframework.data.jpa.repository.Query("""
+            select pp from ProductPrice pp
+            join fetch pp.product p
+            where pp.status = 'APPROVED'
+              and p.active = true
+              and pp.observedOn <= :asOf
+            order by pp.observedOn desc, pp.id desc
+            """)
+    List<ProductPrice> findApprovedAsOf(@org.springframework.data.repository.query.Param("asOf") LocalDate asOf);
 }

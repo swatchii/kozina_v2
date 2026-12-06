@@ -1,0 +1,120 @@
+import { Money } from '../api/money';
+
+export type MealSlot = 'BREAKFAST' | 'LUNCH' | 'DINNER' | 'SNACK';
+export type Feasibility = 'FEASIBLE' | 'FEASIBLE_WITH_WARNINGS' | 'INFEASIBLE';
+
+export const ALL_SLOTS: MealSlot[] = ['BREAKFAST', 'LUNCH', 'DINNER', 'SNACK'];
+
+export interface PlanWarning {
+  code: string;
+  message: string;
+}
+
+export interface PlanMeal {
+  id: number;
+  date: string;
+  slot: MealSlot;
+  recipe: { id: number; name: string; totalMinutes: number };
+  servings: number;
+  estimatedCost: Money;
+  locked: boolean;
+}
+
+export interface Plan {
+  id: number;
+  householdId: number;
+  name: string;
+  startsOn: string;
+  endsOn: string;
+  status: 'DRAFT' | 'ACTIVE' | 'ARCHIVED';
+  source: string;
+  feasibility: Feasibility;
+  seed: number;
+  slots: MealSlot[];
+  maxCookMinutes: number;
+  budget: Money;
+  reserve: Money;
+  available: Money;
+  estimatedTotal: Money;
+  remaining: Money;
+  warnings: PlanWarning[];
+  meals: PlanMeal[];
+}
+
+export interface PlanSummary {
+  id: number;
+  name: string;
+  startsOn: string;
+  endsOn: string;
+  status: Plan['status'];
+  feasibility: Feasibility;
+  budget: Money;
+  estimatedTotal: Money;
+  mealCount: number;
+}
+
+export interface GeneratePlanPayload {
+  name?: string;
+  startsOn?: string;
+  endsOn?: string;
+  slots?: MealSlot[];
+  maxCookMinutes?: number;
+  servings?: number;
+}
+
+export interface RecipeDetail {
+  id: number;
+  slug: string;
+  name: string;
+  cuisine: string;
+  description: string | null;
+  prepMinutes: number;
+  cookMinutes: number;
+  totalMinutes: number;
+  difficulty: string;
+  slots: MealSlot[];
+  dietaryTags: string[];
+  allergens: string[];
+  ingredients: {
+    ingredientId: number;
+    code: string;
+    name: string;
+    quantity: number;
+    unit: string;
+    optional: boolean;
+    priced: boolean;
+  }[];
+  steps: { position: number; instruction: string }[];
+  costPerServing?: Money | null;
+  missingPrices: string[];
+}
+
+export interface ShoppingItem {
+  id: number;
+  ingredientId: number;
+  code: string;
+  name: string;
+  category: string;
+  requiredQty: number;
+  pantryQty: number;
+  purchaseQty: number;
+  packCount: number;
+  unit: string;
+  productId?: number | null;
+  productName?: string | null;
+  storeName?: string | null;
+  unitPrice?: Money | null;
+  total: Money;
+  priced: boolean;
+  purchased: boolean;
+}
+
+export interface ShoppingList {
+  id: number;
+  planId: number;
+  status: string;
+  estimatedTotal: Money;
+  purchasedTotal: Money;
+  unpricedCount: number;
+  items: ShoppingItem[];
+}

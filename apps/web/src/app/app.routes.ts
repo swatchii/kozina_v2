@@ -39,6 +39,16 @@ export const routes: Routes = [
         loadComponent: () => import('./pages/catalog/catalog.page').then((m) => m.CatalogPage),
       },
       {
+        path: 'planner',
+        title: 'Plan de repas — Kouzina',
+        loadComponent: () => import('./pages/planner/planner.page').then((m) => m.PlannerPage),
+      },
+      {
+        path: 'shopping',
+        title: 'Liste de courses — Kouzina',
+        loadComponent: () => import('./pages/shopping/shopping.page').then((m) => m.ShoppingPage),
+      },
+      {
         path: 'pantry',
         title: 'Garde-manger — Kouzina',
         loadComponent: () => import('./pages/pantry/pantry.page').then((m) => m.PantryPage),

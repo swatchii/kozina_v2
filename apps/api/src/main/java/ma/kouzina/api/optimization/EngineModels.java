@@ -1,0 +1,130 @@
+package ma.kouzina.api.optimization;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * Value types of the optimization engine. Pure Java: no Spring, no JPA (docs/BUDGET-ENGINE.md).
+ */
+public final class EngineModels {
+
+    private EngineModels() {
+    }
+
+    public enum Feasibility { FEASIBLE, FEASIBLE_WITH_WARNINGS, INFEASIBLE }
+
+    /** A recipe as the engine sees it. {@code perServing} maps ingredientId to quantity in base unit. */
+    public record RecipeCandidate(
+            long id,
+            String name,
+            int totalMinutes,
+            Set<String> slots,
+            Set<String> dietaryTags,
+            Map<Long, BigDecimal> perServing) {
+    }
+
+    /** One purchasable pack with its latest approved price. */
+    public record PriceOption(
+            long productId,
+            long ingredientId,
+            BigDecimal packSize,
+            long priceCentimes,
+            LocalDate observedOn) {
+    }
+
+    /** Catalog snapshot the engine works on. */
+    public record Catalog(
+            Map<Long, RecipeCandidate> recipes,
+            Map<Long, List<PriceOption>> optionsByIngredient,
+            Map<Long, String> ingredientCodes) {
+    }
+
+    public record PlanRequest(
+            long budgetCentimes,
+            BigDecimal reservePercent,
+            LocalDate start,
+            LocalDate end,
+            List<String> slots,
+            int servings,
+            int maxCookMinutes,
+            Set<String> requiredDietaryTags,
+            Set<Long> excludedIngredientIds,
+            Map<Long, BigDecimal> pantry,
+            long seed) {
+
+        public int durationDays() {
+            return (int) (end.toEpochDay() - start.toEpochDay()) + 1;
+        }
+    }
+
+    /** One slot of a plan. */
+    public record MealAssignment(LocalDate date, String slot, long recipeId, int servings, boolean locked) {
+
+        public MealAssignment withRecipe(long newRecipeId) {
+            return new MealAssignment(date, slot, newRecipeId, servings, locked);
+        }
+    }
+
+    public record ShoppingLine(
+            long ingredientId,
+            BigDecimal requiredQty,
+            BigDecimal pantryQty,
+            BigDecimal purchaseQty,
+            long packCount,
+            Long productId,
+            long unitPriceCentimes,
+            long lineTotalCentimes,
+            boolean priced) {
+    }
+
+    public record Warning(String code, String message) {
+    }
+
+    public record PlanResult(
+            List<MealAssignment> meals,
+            List<Long> mealCostsCentimes,
+            List<ShoppingLine> shopping,
+            long estimatedTotalCentimes,
+            long reserveCentimes,
+            long availableCentimes,
+            Feasibility feasibility,
+            List<Warning> warnings,
+            long seed) {
+
+        public long remainingCentimes() {
+            return availableCentimes - estimatedTotalCentimes;
+        }
+    }
+
+    /** Thrown when a requested slot has no eligible recipe at all. */
+    public static final class NoCandidatesException extends RuntimeException {
+
+        private final String slot;
+        private final List<String> missingPriceIngredients;
+
+        public NoCandidatesException(String slot, List<String> missingPriceIngredients) {
+            super("No eligible recipe for slot " + slot);
+            this.slot = slot;
+            this.missingPriceIngredients = List.copyOf(missingPriceIngredients);
+        }
+
+        public String slot() {
+            return slot;
+        }
+
+        public List<String> missingPriceIngredients() {
+            return missingPriceIngredients;
+        }
+    }
+
+    /** Thrown when a specific recipe cannot be used for a meal. */
+    public static final class IneligibleRecipeException extends RuntimeException {
+
+        public IneligibleRecipeException(String message) {
+            super(message);
+        }
+    }
+}

@@ -13,7 +13,7 @@ The product answers one question honestly:
 | 0 | Architecture, schema, API contract, engine design | ✅ designed (`docs/`) |
 | 1 | Foundation: repo, Spring Boot, Angular, PostgreSQL, auth, households, preferences | ✅ implemented |
 | 2 | Catalog: ingredients, products, stores, prices, pantry, budgets | ✅ implemented |
-| 3 | Meal planning: recipes, plans, grocery list | planned |
+| 3 | Meal planning: recipes, plans, grocery list | ✅ implemented |
 | 4 | Budget intelligence: optimizer, substitutions, waste | planned |
 | 5 | AI integration: structured proposals + validation + fallback | planned |
 | 6 | UI & analytics: dashboard, shopping mode, i18n/RTL | planned |
@@ -21,7 +21,9 @@ The product answers one question honestly:
 
 Phase 1 ships registration, login, rotating refresh tokens, logout, household bootstrap with member listing, user profile and planning preferences, a responsive shell, and full French / Arabic (RTL) / English UI plumbing.
 
-Phase 2 ships the catalog foundations: ingredients with translations / allergens / seasonality, stores, products with pack sizes, community price reports with admin moderation, pantry CRUD with expiry suggestions, and budget CRUD with summary (spent/remaining/daily allowance). Phase 3 adds meal planning, plans and the consolidated grocery list.
+Phase 2 ships the catalog foundations: ingredients with translations / allergens / seasonality, stores, products with pack sizes, community price reports with admin moderation, pantry CRUD with expiry suggestions, and budget CRUD with summary (spent/remaining/daily allowance).
+
+Phase 3 ships 27 seed recipes, a deterministic planner (cost-minimizing, constraint-safe, reports shortfalls instead of hiding them), plan editing (replace / lock / servings / regenerate) and a consolidated, pack-rounded shopping list that always matches the plan total. **The catalog ships without prices on purpose:** plans can only be generated once real prices have been reported and approved; until then the API explains which ingredients are missing a price. See [ROADMAP.md](docs/ROADMAP.md#phase-3--recipes-plans-grocery-list) for what is deferred.
 
 ## Repository layout
 
@@ -113,6 +115,20 @@ Integration tests expect a test database with the default credentials above. Cre
 | GET/PATCH/DELETE | `/api/v1/households/{id}` | detail / update / delete |
 | GET/POST | `/api/v1/households/{id}/members` | list / add member |
 | PATCH/DELETE | `/api/v1/households/{id}/members/{memberId}` | update / remove |
+
+## API surface (Phase 3)
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/api/v1/recipes?q=&tag=&slot=&maxMinutes=&page=&size=` | search recipes |
+| GET | `/api/v1/recipes/{id}?locale=` | detail, steps, cost per serving (absent if any price is missing) |
+| POST / GET | `/api/v1/households/{id}/plans` | generate (defaults: 7 days, 3 meals, active budget) / history |
+| GET | `/api/v1/plans/{id}` | plan, meals, totals, feasibility, warnings |
+| POST | `/api/v1/plans/{id}/activate` · `/regenerate` | one active plan · rebuild unlocked meals |
+| POST | `/api/v1/plans/{id}/meals/{mealId}/replace` · `/lock` | swap (optional `recipeId`) · lock/unlock |
+| PATCH | `/api/v1/plans/{id}/meals/{mealId}` | change servings |
+| GET | `/api/v1/plans/{id}/shopping-list?locale=` | consolidated list |
+| PATCH | `/api/v1/shopping-lists/{id}/items/{itemId}` | tick purchased |
 
 Errors use a stable envelope: `{ code, message, details[], traceId, timestamp }`. Money is always an integer number of centimes in later phases; Angular never computes budget totals.
 
