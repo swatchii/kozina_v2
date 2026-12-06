@@ -1,4 +1,4 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, effect, inject, signal, untracked } from '@angular/core';
 import { CatalogService } from '../../core/catalog/catalog.service';
 import { IngredientDetail, IngredientSearchPage } from '../../core/catalog/catalog.models';
 import { I18nService } from '../../core/i18n/i18n.service';
@@ -71,12 +71,7 @@ import { I18nService } from '../../core/i18n/i18n.service';
                 >
                   <span class="min-w-0">
                     <span class="block truncate text-sm font-semibold text-ink-900">{{ ingredient.name }}</span>
-                    <span class="mt-0.5 block text-[11px] font-medium tracking-wide text-ink-500 uppercase">
-                      {{ ingredient.code }} · {{ ingredient.category }} · {{ ingredient.baseUnit }}
-                    </span>
-                  </span>
-                  <span class="shrink-0 text-[11px] font-semibold text-ink-500">
-                    {{ i18n.t('catalog.shelfLife') }}: {{ ingredient.shelfLifeDays ?? '—' }}
+                    <span class="mt-0.5 block text-xs text-ink-500">{{ i18n.t('cat.' + ingredient.category) }}</span>
                   </span>
                 </button>
               </li>
@@ -91,7 +86,6 @@ import { I18nService } from '../../core/i18n/i18n.service';
             <div>
               <p class="eyebrow">{{ i18n.t('catalog.detail') }}</p>
               <h2 class="mt-1 text-xl font-semibold tracking-tight text-ink-900">{{ detail()!.name }}</h2>
-              <p class="mt-1 text-xs text-ink-500">{{ detail()!.code }}</p>
             </div>
             <button
               type="button"
@@ -105,45 +99,33 @@ import { I18nService } from '../../core/i18n/i18n.service';
           <dl class="grid gap-3 text-sm sm:grid-cols-2">
             <div class="rounded-2xl bg-sand-50 px-4 py-3">
               <dt class="text-[11px] font-bold tracking-[0.12em] text-ink-500 uppercase">{{ i18n.t('catalog.category') }}</dt>
-              <dd class="mt-1 font-semibold text-ink-900">{{ detail()!.category }}</dd>
+              <dd class="mt-1 font-semibold text-ink-900">{{ i18n.t('cat.' + detail()!.category) }}</dd>
             </div>
             <div class="rounded-2xl bg-sand-50 px-4 py-3">
               <dt class="text-[11px] font-bold tracking-[0.12em] text-ink-500 uppercase">{{ i18n.t('catalog.unit') }}</dt>
-              <dd class="mt-1 font-semibold text-ink-900">{{ detail()!.baseUnit }}</dd>
+              <dd class="mt-1 font-semibold text-ink-900">{{ i18n.t('unit.' + detail()!.baseUnit) }}</dd>
             </div>
-          </dl>
-
-          @if (detail()!.allergens.length > 0) {
-            <div>
-              <h3 class="text-[11px] font-bold tracking-[0.15em] text-ink-500 uppercase">{{ i18n.t('catalog.allergens') }}</h3>
-              <div class="mt-2 flex flex-wrap gap-1.5">
-                @for (allergen of detail()!.allergens; track allergen) {
-                  <span class="rounded-full bg-brand-50 px-2.5 py-1 text-[10px] font-semibold text-brand-700 ring-1 ring-brand-100 ring-inset">
-                    {{ allergen }}
-                  </span>
-                }
+            @if (detail()!.allergens.length > 0) {
+              <div class="rounded-2xl bg-sand-50 px-4 py-3">
+                <dt class="text-[11px] font-bold tracking-[0.12em] text-ink-500 uppercase">{{ i18n.t('catalog.allergens') }}</dt>
+                <dd class="mt-1 font-semibold text-ink-900">{{ allergenLabels(detail()!.allergens) }}</dd>
               </div>
-            </div>
-          }
-
-          @if (detail()!.seasonality.length > 0) {
-            <div>
-              <h3 class="text-[11px] font-bold tracking-[0.15em] text-ink-500 uppercase">{{ i18n.t('catalog.seasonality') }}</h3>
-              <ul class="mt-2 space-y-1 text-xs text-ink-600">
-                @for (season of detail()!.seasonality; track season.month) {
-                  <li>{{ i18n.t('catalog.season.' + season.month) }}: {{ season.level }}</li>
-                }
-              </ul>
-            </div>
-          }
+            }
+            @if (seasonLabel(detail()!); as season) {
+              <div class="rounded-2xl bg-sand-50 px-4 py-3">
+                <dt class="text-[11px] font-bold tracking-[0.12em] text-ink-500 uppercase">{{ i18n.t('catalog.inSeason') }}</dt>
+                <dd class="mt-1 font-semibold text-ink-900">{{ season }}</dd>
+              </div>
+            }
+          </dl>
         </section>
       }
     </div>
   `,
 })
-export class CatalogPage implements OnInit {
+export class CatalogPage {
   private readonly catalog = inject(CatalogService);
-  private readonly i18n = inject(I18nService);
+  readonly i18n = inject(I18nService);
 
   readonly query = signal('');
   readonly results = signal<IngredientSearchPage | null>(null);
@@ -151,8 +133,16 @@ export class CatalogPage implements OnInit {
   readonly loading = signal(false);
   readonly failed = signal(false);
 
-  ngOnInit(): void {
-    this.search();
+  constructor() {
+    // Ingredient names come from the server per locale: reload them when the language changes.
+    effect(() => {
+      this.i18n.locale();
+      untracked(() => {
+        const open = this.detail();
+        this.search();
+        if (open) this.select(open.id);
+      });
+    });
   }
 
   onQuery(event: Event): void {
@@ -164,7 +154,7 @@ export class CatalogPage implements OnInit {
   search(): void {
     this.loading.set(true);
     this.failed.set(false);
-    this.catalog.search(this.query(), null, 'fr', 0, 20).subscribe({
+    this.catalog.search(this.query(), null, this.i18n.locale(), 0, 20).subscribe({
       next: (page) => {
         this.results.set(page);
         this.loading.set(false);
@@ -177,10 +167,33 @@ export class CatalogPage implements OnInit {
   }
 
   select(id: number): void {
-    this.catalog.detail(id, 'fr').subscribe({
+    this.catalog.detail(id, this.i18n.locale()).subscribe({
       next: (ingredient) => this.detail.set(ingredient),
       error: () => this.failed.set(true),
     });
+  }
+
+  allergenLabels(allergens: string[]): string {
+    return allergens.map((a) => this.i18n.t('allergen.' + a)).join(', ');
+  }
+
+  /**
+   * "In season" months, only when it helps: imported months are not "in season", and an ingredient available
+   * all year (or with no data) shows nothing. Consecutive months collapse into ranges, e.g. "May – August".
+   */
+  seasonLabel(ingredient: IngredientDetail): string | null {
+    const months = [
+      ...new Set(ingredient.seasonality.filter((s) => s.level !== 'IMPORTED').map((s) => s.month)),
+    ].sort((a, b) => a - b);
+    if (months.length === 0 || months.length === 12) return null;
+    const ranges: [number, number][] = [];
+    for (const m of months) {
+      const last = ranges[ranges.length - 1];
+      if (last && m === last[1] + 1) last[1] = m;
+      else ranges.push([m, m]);
+    }
+    const name = (m: number) => this.i18n.t('month.' + m);
+    return ranges.map(([a, b]) => (a === b ? name(a) : `${name(a)} – ${name(b)}`)).join(', ');
   }
 
   closeDetail(): void {
