@@ -3,6 +3,7 @@ package ma.kouzina.api.recipe;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -16,6 +17,7 @@ import ma.kouzina.api.catalog.SeasonalAvailability;
 import ma.kouzina.api.catalog.SeasonalAvailabilityRepository;
 import ma.kouzina.api.optimization.EngineModels.Catalog;
 import ma.kouzina.api.optimization.EngineModels.PriceOption;
+import ma.kouzina.api.optimization.EngineModels.ProteinGroup;
 import ma.kouzina.api.optimization.EngineModels.RecipeCandidate;
 import ma.kouzina.api.pricing.ProductPrice;
 import ma.kouzina.api.pricing.ProductPriceRepository;
@@ -80,9 +82,15 @@ public class PlanningCatalogService {
 
     static RecipeCandidate toCandidate(Recipe recipe) {
         Map<Long, BigDecimal> perServing = new TreeMap<>();
+        Map<String, BigDecimal> byCode = new HashMap<>();
+        int vegetableGrams = 0;
         for (RecipeIngredient ri : recipe.getIngredients()) {
             if (!ri.isOptional()) {
                 perServing.merge(ri.getIngredient().getId(), ri.getQuantity(), BigDecimal::add);
+                byCode.merge(ri.getIngredient().getCode(), ri.getQuantity(), BigDecimal::add);
+                if ("VEGETABLE".equals(ri.getIngredient().getCategory()) && "G".equals(ri.getIngredient().getBaseUnit())) {
+                    vegetableGrams += ri.getQuantity().intValue();
+                }
             }
         }
         return new RecipeCandidate(
@@ -91,6 +99,48 @@ public class PlanningCatalogService {
                 recipe.getTotalMinutes(),
                 Set.copyOf(recipe.getSlots()),
                 Set.copyOf(recipe.getDietaryTags()),
-                perServing);
+                perServing,
+                proteinGroup(byCode),
+                vegetableGrams);
+    }
+
+    /**
+     * Main protein of a dish, from what it actually contains (first match wins): a little meat makes a meat dish,
+     * whereas legumes, eggs and dairy must be present in a meaningful amount per serving.
+     */
+    static ProteinGroup proteinGroup(Map<String, BigDecimal> qty) {
+        if (has(qty, "beef", 1) || has(qty, "lamb", 1)) {
+            return ProteinGroup.RED_MEAT;
+        }
+        if (has(qty, "chicken_breast", 1) || has(qty, "chicken_liver", 1) || has(qty, "chicken_whole", 0)) {
+            return ProteinGroup.POULTRY;
+        }
+        if (has(qty, "sardines", 1) || has(qty, "tuna", 1) || has(qty, "salmon", 1) || has(qty, "shrimp", 1)) {
+            return ProteinGroup.FISH;
+        }
+        if (has(qty, "eggs", 1)) {
+            return ProteinGroup.EGG;
+        }
+        BigDecimal legumes = sum(qty, "lentil", "chickpea", "broad_bean", "tofu");
+        if (legumes.compareTo(BigDecimal.valueOf(40)) >= 0) {
+            return ProteinGroup.LEGUME;
+        }
+        if (has(qty, "yogurt", 100) || has(qty, "cheese", 30)) {
+            return ProteinGroup.DAIRY;
+        }
+        return ProteinGroup.NONE;
+    }
+
+    private static boolean has(Map<String, BigDecimal> qty, String code, int atLeast) {
+        BigDecimal value = qty.get(code);
+        return value != null && value.signum() > 0 && value.compareTo(BigDecimal.valueOf(atLeast)) >= 0;
+    }
+
+    private static BigDecimal sum(Map<String, BigDecimal> qty, String... codes) {
+        BigDecimal total = BigDecimal.ZERO;
+        for (String code : codes) {
+            total = total.add(qty.getOrDefault(code, BigDecimal.ZERO));
+        }
+        return total;
     }
 }

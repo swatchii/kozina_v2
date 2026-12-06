@@ -15,6 +15,7 @@ import ma.kouzina.api.optimization.EngineModels.NoCandidatesException;
 import ma.kouzina.api.optimization.EngineModels.PlanRequest;
 import ma.kouzina.api.optimization.EngineModels.PlanResult;
 import ma.kouzina.api.optimization.EngineModels.PriceOption;
+import ma.kouzina.api.optimization.EngineModels.ProteinGroup;
 import ma.kouzina.api.optimization.EngineModels.RecipeCandidate;
 import ma.kouzina.api.optimization.EngineModels.ShoppingLine;
 import ma.kouzina.api.optimization.EngineModels.Substitution;
@@ -306,7 +307,13 @@ class OptimizationEngineTest {
             Map<Long, String> qty) {
         Map<Long, BigDecimal> perServing = new TreeMap<>();
         qty.forEach((k, v) -> perServing.put(k, new BigDecimal(v)));
-        return new RecipeCandidate(id, "r" + id, minutes, slots, tags, perServing);
+        ProteinGroup group = qty.containsKey(BEEF) ? ProteinGroup.RED_MEAT
+                : qty.containsKey(CHICKEN) ? ProteinGroup.POULTRY
+                : qty.containsKey(EGGS) ? ProteinGroup.EGG
+                : qty.containsKey(LENTIL) ? ProteinGroup.LEGUME
+                : ProteinGroup.NONE;
+        int vegetables = qty.containsKey(TOMATO) ? Integer.parseInt(qty.get(TOMATO)) : 0;
+        return new RecipeCandidate(id, "r" + id, minutes, slots, tags, perServing, group, vegetables);
     }
 
     private static PriceOption option(long productId, long ingredientId, String packSize, long price) {

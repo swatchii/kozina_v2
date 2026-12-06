@@ -1,49 +1,49 @@
-total=14900 reserve=9000 available=81000 feasibility=FEASIBLE waste=2510 wastePercent=17 seasonal=54 store=null substitutions=0
-meal 2026-12-07 BREAKFAST recipe=100 servings=2 locked=false
+total=16650 reserve=9000 available=81000 feasibility=FEASIBLE waste=1088 wastePercent=7 seasonal=36 store=null substitutions=0
+meal 2026-12-07 BREAKFAST recipe=106 servings=2 locked=false
 meal 2026-12-07 LUNCH recipe=104 servings=2 locked=false
-meal 2026-12-07 DINNER recipe=102 servings=2 locked=false
+meal 2026-12-07 DINNER recipe=108 servings=2 locked=false
 meal 2026-12-08 BREAKFAST recipe=100 servings=2 locked=false
-meal 2026-12-08 LUNCH recipe=104 servings=2 locked=false
+meal 2026-12-08 LUNCH recipe=110 servings=2 locked=false
 meal 2026-12-08 DINNER recipe=102 servings=2 locked=false
-meal 2026-12-09 BREAKFAST recipe=100 servings=2 locked=false
+meal 2026-12-09 BREAKFAST recipe=106 servings=2 locked=false
 meal 2026-12-09 LUNCH recipe=104 servings=2 locked=false
-meal 2026-12-09 DINNER recipe=102 servings=2 locked=false
-meal 2026-12-10 BREAKFAST recipe=106 servings=2 locked=false
-meal 2026-12-10 LUNCH recipe=110 servings=2 locked=false
-meal 2026-12-10 DINNER recipe=108 servings=2 locked=false
-meal 2026-12-11 BREAKFAST recipe=106 servings=2 locked=false
-meal 2026-12-11 LUNCH recipe=110 servings=2 locked=false
-meal 2026-12-11 DINNER recipe=108 servings=2 locked=false
-meal 2026-12-12 BREAKFAST recipe=106 servings=2 locked=false
-meal 2026-12-12 LUNCH recipe=110 servings=2 locked=false
-meal 2026-12-12 DINNER recipe=108 servings=2 locked=false
-meal 2026-12-13 BREAKFAST recipe=103 servings=2 locked=false
-meal 2026-12-13 LUNCH recipe=101 servings=2 locked=false
-meal 2026-12-13 DINNER recipe=105 servings=2 locked=false
-cost 0=300
+meal 2026-12-09 DINNER recipe=108 servings=2 locked=false
+meal 2026-12-10 BREAKFAST recipe=100 servings=2 locked=false
+meal 2026-12-10 LUNCH recipe=107 servings=2 locked=false
+meal 2026-12-10 DINNER recipe=105 servings=2 locked=false
+meal 2026-12-11 BREAKFAST recipe=109 servings=2 locked=false
+meal 2026-12-11 LUNCH recipe=101 servings=2 locked=false
+meal 2026-12-11 DINNER recipe=111 servings=2 locked=false
+meal 2026-12-12 BREAKFAST recipe=103 servings=2 locked=false
+meal 2026-12-12 LUNCH recipe=107 servings=2 locked=false
+meal 2026-12-12 DINNER recipe=105 servings=2 locked=false
+meal 2026-12-13 BREAKFAST recipe=109 servings=2 locked=false
+meal 2026-12-13 LUNCH recipe=110 servings=2 locked=false
+meal 2026-12-13 DINNER recipe=102 servings=2 locked=false
+cost 0=467
 cost 1=578
-cost 2=487
+cost 2=711
 cost 3=300
-cost 4=578
+cost 4=802
 cost 5=487
-cost 6=300
+cost 6=467
 cost 7=578
-cost 8=487
-cost 9=467
-cost 10=802
-cost 11=711
-cost 12=467
-cost 13=802
-cost 14=711
-cost 15=467
-cost 16=802
-cost 17=711
-cost 18=626
-cost 19=415
-cost 20=731
-line 1 required=1692 pantry=100 purchase=2000 packs=2 product=101 store=2 unit=1100 total=2200 priced=true
-line 2 required=246 pantry=0 purchase=250 packs=1 product=200 store=1 unit=500 total=500 priced=true
-line 3 required=1692 pantry=0 purchase=2000 packs=2 product=301 store=2 unit=1900 total=3800 priced=true
-line 4 required=246 pantry=0 purchase=250 packs=1 product=400 store=1 unit=800 total=800 priced=true
-line 5 required=1836 pantry=0 purchase=2000 packs=2 product=501 store=2 unit=2700 total=5400 priced=true
-line 6 required=270 pantry=0 purchase=500 packs=2 product=600 store=1 unit=1100 total=2200 priced=true
+cost 8=711
+cost 9=300
+cost 10=625
+cost 11=731
+cost 12=893
+cost 13=415
+cost 14=999
+cost 15=626
+cost 16=625
+cost 17=731
+cost 18=893
+cost 19=802
+cost 20=487
+line 1 required=1128 pantry=100 purchase=1250 packs=5 product=100 store=1 unit=350 total=1750 priced=true
+line 2 required=918 pantry=0 purchase=1000 packs=1 product=201 store=2 unit=1500 total=1500 priced=true
+line 3 required=1128 pantry=0 purchase=1250 packs=5 product=300 store=1 unit=650 total=3250 priced=true
+line 4 required=942 pantry=0 purchase=1000 packs=1 product=401 store=2 unit=2300 total=2300 priced=true
+line 5 required=1224 pantry=0 purchase=1250 packs=5 product=500 store=1 unit=950 total=4750 priced=true
+line 6 required=966 pantry=0 purchase=1000 packs=1 product=601 store=2 unit=3100 total=3100 priced=true

@@ -63,10 +63,19 @@ class PlanApiIntegrationTest {
         assertThat(available).isEqualTo(92_000);
         assertThat(total).isPositive().isLessThanOrEqualTo(available);
         assertThat(plan.at("/remaining/amount").asLong()).isEqualTo(available - total);
+        java.util.Map<Long, Integer> uses = new java.util.HashMap<>();
+        java.util.Map<String, java.util.Set<Long>> perDay = new java.util.HashMap<>();
         for (JsonNode meal : plan.get("meals")) {
             assertThat(meal.at("/recipe/totalMinutes").asInt()).isLessThanOrEqualTo(45);
             assertThat(meal.get("servings").asInt()).isEqualTo(2);
+            long recipe = meal.at("/recipe/id").asLong();
+            uses.merge(recipe, 1, Integer::sum);
+            assertThat(perDay.computeIfAbsent(meal.get("date").asText(), d -> new java.util.HashSet<>()).add(recipe))
+                    .as("no dish twice on %s", meal.get("date").asText()).isTrue();
         }
+        // Variety: with the full catalog no dish comes back more than twice a week.
+        assertThat(uses.values()).allSatisfy(count -> assertThat(count).isLessThanOrEqualTo(2));
+        assertThat(uses.size()).isGreaterThanOrEqualTo(11);
         long planId = plan.get("id").asLong();
         assertListMatchesPlan(token, planId, total);
 
@@ -178,7 +187,7 @@ class PlanApiIntegrationTest {
 
         JsonNode page = json(mockMvc.perform(get("/api/v1/recipes").param("size", "100")
                 .header("Authorization", "Bearer " + token)).andExpect(status().isOk()));
-        assertThat(page.get("totalElements").asInt()).isEqualTo(27);
+        assertThat(page.get("totalElements").asInt()).isEqualTo(59);
 
         JsonNode quickVegan = json(mockMvc.perform(get("/api/v1/recipes")
                 .param("tag", "VEGAN").param("maxMinutes", "30").param("size", "100")
@@ -322,7 +331,9 @@ class PlanApiIntegrationTest {
                     ('turmeric', 6000), ('cinnamon', 8000), ('harissa', 4000), ('ginger', 8000), ('honey', 12000),
                     ('olive', 3000), ('preserved_lemon', 300), ('garlic', 3000), ('parsley', 2000),
                     ('coriander', 2000), ('mint', 2000), ('salt', 300), ('black_pepper', 15000),
-                    ('vegetable_oil', 1800), ('sugar', 800), ('green_tea', 10000), ('bread', 150)
+                    ('vegetable_oil', 1800), ('sugar', 800), ('green_tea', 10000), ('bread', 150),
+                    ('white_beans', 2000), ('peas', 2500), ('prunes', 6000), ('raisins', 6000), ('almonds', 12000),
+                    ('vermicelli', 1600), ('barley_grits', 1200), ('yeast', 6000), ('white_fish', 4000), ('jben', 6000)
                 ) as v(code, c) on v.code = i.code
                 where p.store_id is not null and p.active
                 """);

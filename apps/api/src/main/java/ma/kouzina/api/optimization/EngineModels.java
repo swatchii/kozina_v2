@@ -16,14 +16,29 @@ public final class EngineModels {
 
     public enum Feasibility { FEASIBLE, FEASIBLE_WITH_WARNINGS, INFEASIBLE }
 
-    /** A recipe as the engine sees it. {@code perServing} maps ingredientId to quantity in base unit. */
+    /** Main protein source of a dish, used to vary and balance a plan. */
+    public enum ProteinGroup { RED_MEAT, POULTRY, FISH, EGG, LEGUME, DAIRY, NONE }
+
+    /**
+     * A recipe as the engine sees it. {@code perServing} maps ingredientId to quantity in base unit.
+     *
+     * @param vegetableGrams grams of vegetables per serving
+     */
     public record RecipeCandidate(
             long id,
             String name,
             int totalMinutes,
             Set<String> slots,
             Set<String> dietaryTags,
-            Map<Long, BigDecimal> perServing) {
+            Map<Long, BigDecimal> perServing,
+            ProteinGroup proteinGroup,
+            int vegetableGrams) {
+
+        /** Recipe without nutrition hints (protein group unknown, no vegetables): used by synthetic fixtures. */
+        public RecipeCandidate(long id, String name, int totalMinutes, Set<String> slots, Set<String> dietaryTags,
+                Map<Long, BigDecimal> perServing) {
+            this(id, name, totalMinutes, slots, dietaryTags, perServing, ProteinGroup.NONE, 0);
+        }
     }
 
     /** One purchasable pack with its latest approved price. */

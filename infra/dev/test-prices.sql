@@ -27,7 +27,11 @@ join (values
     ('turmeric', 8000), ('cinnamon', 10000), ('harissa', 5000), ('ginger', 10000), ('honey', 15000),
     ('olive', 3500), ('preserved_lemon', 400), ('garlic', 4000), ('parsley', 2500),
     ('coriander', 2500), ('mint', 2500), ('salt', 400), ('black_pepper', 18000),
-    ('vegetable_oil', 2000), ('sugar', 1000), ('green_tea', 12000), ('bread', 150)
+    ('vegetable_oil', 2000), ('sugar', 1000), ('green_tea', 12000), ('bread', 150),
+    ('white_beans', 2400), ('peas', 3000), ('prunes', 7000), ('raisins', 7000), ('almonds', 14000),
+    ('vermicelli', 1800), ('barley_grits', 1400), ('yeast', 7000), ('white_fish', 5000), ('jben', 7000)
 ) as v(code, c) on v.code = i.code
 where p.store_id is not null and p.active
-on conflict do nothing;
+  -- Re-runnable: only products that do not have a test price yet.
+  and not exists (select 1 from product_prices pp
+                  where pp.product_id = p.id and pp.note = 'TEST DATA - estimation, non observe');

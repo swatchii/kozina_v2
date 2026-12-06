@@ -24,6 +24,7 @@ import ma.kouzina.api.optimization.EngineModels.MealAssignment;
 import ma.kouzina.api.optimization.EngineModels.NoCandidatesException;
 import ma.kouzina.api.optimization.EngineModels.PlanRequest;
 import ma.kouzina.api.optimization.EngineModels.PlanResult;
+import ma.kouzina.api.optimization.EngineModels.ProteinGroup;
 import ma.kouzina.api.optimization.EngineModels.RecipeCandidate;
 import ma.kouzina.api.optimization.EngineModels.Shortfall;
 import ma.kouzina.api.optimization.EngineModels.ShortfallOption;
@@ -69,7 +70,9 @@ public final class OptimizationEngine {
     private final Map<Long, Integer> seasonalByRecipe = new HashMap<>();
     private final int month;
     private final int varietyCap;
-    private boolean varietyRelaxed;
+    private final long available;
+    /** False for synthetic catalogs without protein data: protein rules are then skipped, not guessed. */
+    private final boolean nutritionKnown;
 
     public OptimizationEngine(Catalog catalog, PlanRequest request, List<Warning> contextWarnings) {
         this.catalog = catalog;
@@ -77,7 +80,14 @@ public final class OptimizationEngine {
         this.contextWarnings = contextWarnings == null ? List.of() : List.copyOf(contextWarnings);
         this.costModel = new CostModel(catalog, request.pantry(), request.start());
         this.month = request.start().getMonthValue();
-        this.varietyCap = Math.max(1, (int) Math.ceil(request.durationDays() / 3.0));
+        this.varietyCap = Math.max(1, (int) Math.ceil(request.durationDays() / 3.5));
+        long reserve = BigDecimal.valueOf(request.budgetCentimes())
+                .multiply(request.reservePercent() == null ? BigDecimal.ZERO : request.reservePercent())
+                .divide(BigDecimal.valueOf(100), 0, RoundingMode.CEILING)
+                .longValueExact();
+        this.available = request.budgetCentimes() - reserve;
+        this.nutritionKnown = catalog.recipes().values().stream()
+                .anyMatch(r -> r.proteinGroup() != ProteinGroup.NONE);
         catalog.ingredientCodes().forEach((id, code) -> ingredientIdByCode.put(code, id));
         for (RecipeCandidate recipe : catalog.recipes().values()) {
             int score = 0;
@@ -129,29 +139,21 @@ public final class OptimizationEngine {
                 }
 
                 RecipeCandidate best = null;
-                long bestTotal = Long.MAX_VALUE;
+                Score bestScore = null;
                 int bestSeasonal = 0;
-                boolean bestOverCap = true;
                 for (RecipeCandidate candidate : candidatesBySlot.get(slot)) {
-                    boolean overCap = usage(meals, candidate.id()) >= varietyCap;
                     Map<Long, BigDecimal> trial = costModel.add(aggregate, candidate, request.servings());
-                    long total = costModel.totalOf(trial);
+                    Totals totals = costModel.totalsOf(trial);
                     int candidateSeasonal = seasonal + seasonal(candidate.id());
-                    if (best == null
-                            || (bestOverCap && !overCap)
-                            || (bestOverCap == overCap && total < bestTotal)
-                            || (bestOverCap == overCap && total == bestTotal
-                                    && candidateSeasonal > bestSeasonal)
-                            || (bestOverCap == overCap && total == bestTotal
-                                    && candidateSeasonal == bestSeasonal && candidate.id() < best.id())) {
+                    meals.add(new MealAssignment(day, slot, candidate.id(), request.servings(), false));
+                    Score score = score(totals, meals, candidateSeasonal);
+                    meals.remove(meals.size() - 1);
+                    if (bestScore == null || score.compareTo(bestScore) < 0
+                            || (score.compareTo(bestScore) == 0 && candidate.id() < best.id())) {
                         best = candidate;
-                        bestTotal = total;
+                        bestScore = score;
                         bestSeasonal = candidateSeasonal;
-                        bestOverCap = overCap;
                     }
-                }
-                if (bestOverCap) {
-                    varietyRelaxed = true;
                 }
                 meals.add(new MealAssignment(day, slot, best.id(), request.servings(), false));
                 aggregate = costModel.add(aggregate, best, request.servings());
@@ -176,26 +178,15 @@ public final class OptimizationEngine {
             throw new IneligibleRecipeException("Aucune autre recette eligible pour ce repas.");
         }
         List<MealAssignment> best = null;
-        Totals bestTotals = null;
-        int bestSeasonal = 0;
-        boolean bestOverCap = true;
+        Score bestScore = null;
         for (RecipeCandidate candidate : pool) {
             List<MealAssignment> trial = new ArrayList<>(meals);
             trial.set(index, target.withRecipe(candidate.id()));
-            Totals totals = costModel.totalsOf(costModel.aggregate(trial));
-            int candidateSeasonal = seasonalScore(trial);
-            boolean overCap = usage(trial, candidate.id()) > varietyCap;
-            if (best == null
-                    || (bestOverCap && !overCap)
-                    || (bestOverCap == overCap && better(totals, candidateSeasonal, bestTotals, bestSeasonal))) {
+            Score score = score(costModel.totalsOf(costModel.aggregate(trial)), trial, seasonalScore(trial));
+            if (bestScore == null || score.compareTo(bestScore) < 0) {
                 best = trial;
-                bestTotals = totals;
-                bestSeasonal = candidateSeasonal;
-                bestOverCap = overCap;
+                bestScore = score;
             }
-        }
-        if (bestOverCap) {
-            varietyRelaxed = true;
         }
         return finish(best);
     }
@@ -216,12 +207,12 @@ public final class OptimizationEngine {
     private List<MealAssignment> localSearch(List<MealAssignment> start) {
         List<MealAssignment> meals = new ArrayList<>(start);
         Map<Long, BigDecimal> aggregate = costModel.aggregate(meals);
-        Totals current = costModel.totalsOf(aggregate);
         int currentSeasonal = seasonalScore(meals);
+        Score current = score(costModel.totalsOf(aggregate), meals, currentSeasonal);
         for (int iteration = 0; iteration < MAX_ITER; iteration++) {
             int bestIndex = -1;
             long bestRecipe = -1;
-            Totals bestTotals = current;
+            Score bestScore = current;
             int bestSeasonal = currentSeasonal;
             Map<Long, BigDecimal> bestAggregate = null;
             for (int i = 0; i < meals.size(); i++) {
@@ -237,17 +228,14 @@ public final class OptimizationEngine {
                     if (candidate.id() == meal.recipeId()) {
                         continue;
                     }
-                    if (!varietyRelaxed && usage(meals, candidate.id()) + 1 > varietyCap) {
-                        continue;
-                    }
                     Map<Long, BigDecimal> trial = costModel.replace(aggregate, currentRecipe, candidate,
                             meal.servings());
-                    Totals totals = costModel.totalsOf(trial);
                     int trialSeasonal = currentSeasonal - seasonal(currentRecipe.id()) + seasonal(candidate.id());
-                    if (better(totals, trialSeasonal, bestTotals, bestSeasonal)
-                            || (totals.equals(bestTotals) && trialSeasonal == bestSeasonal
-                                    && candidate.id() < bestRecipe)) {
-                        bestTotals = totals;
+                    meals.set(i, meal.withRecipe(candidate.id()));
+                    Score score = score(costModel.totalsOf(trial), meals, trialSeasonal);
+                    meals.set(i, meal);
+                    if (score.compareTo(bestScore) < 0) {
+                        bestScore = score;
                         bestSeasonal = trialSeasonal;
                         bestIndex = i;
                         bestRecipe = candidate.id();
@@ -260,7 +248,7 @@ public final class OptimizationEngine {
             }
             meals.set(bestIndex, meals.get(bestIndex).withRecipe(bestRecipe));
             aggregate = bestAggregate;
-            current = bestTotals;
+            current = bestScore;
             currentSeasonal = bestSeasonal;
         }
         return meals;
@@ -300,10 +288,15 @@ public final class OptimizationEngine {
                     "Des recettes ont ete ecartees faute de prix pour : "
                             + String.join(", ", codes(missingPriceIngredients)) + "."));
         }
-        if (varietyRelaxed) {
+        Diversity diversity = diversity(meals);
+        if (diversity.overCap() > 0 || diversity.sameDayRepeats() > 0) {
             warnings.add(new Warning("VARIETY_RELAXED",
                     "Pas assez de recettes eligibles : certaines recettes reviennent plus de "
-                            + varietyCap + " fois."));
+                            + varietyCap + " fois ou deux fois le meme jour."));
+        }
+        if (diversity.daysWithoutProtein() > 0) {
+            warnings.add(new Warning("BALANCE_LOW_PROTEIN",
+                    diversity.daysWithoutProtein() + " jour(s) sans plat riche en proteines au dejeuner ou au diner."));
         }
         if (request.singleStore() && costing.storeId() == null) {
             warnings.add(new Warning("SINGLE_STORE_UNAVAILABLE",
@@ -513,19 +506,132 @@ public final class OptimizationEngine {
         return result;
     }
 
-    // --- helpers --------------------------------------------------------------------------------------------------
+    // --- objective: budget, then variety and balance, then cost ----------------------------------------------------
 
-    private static boolean better(Totals totals, int seasonal, Totals best, int bestSeasonal) {
-        int cost = Long.compare(totals.totalCentimes(), best.totalCentimes());
-        if (cost != 0) {
-            return cost < 0;
+    /**
+     * Lexicographic plan quality, lower is better: amount over budget first (a plan must fit), then the variety and
+     * balance penalty, then cost, waste and seasonality as before. Cost therefore only decides between plans that are
+     * equally varied; the budget is never traded for variety.
+     */
+    record Score(long overBudget, int diversity, long cost, long waste, int seasonal) implements Comparable<Score> {
+
+        @Override
+        public int compareTo(Score other) {
+            int c = Long.compare(overBudget, other.overBudget);
+            if (c == 0) {
+                c = Integer.compare(diversity, other.diversity);
+            }
+            if (c == 0) {
+                c = Long.compare(cost, other.cost);
+            }
+            if (c == 0) {
+                c = Long.compare(waste, other.waste);
+            }
+            if (c == 0) {
+                c = Integer.compare(other.seasonal, seasonal);
+            }
+            return c;
         }
-        int waste = Long.compare(totals.wasteCentimes(), best.wasteCentimes());
-        if (waste != 0) {
-            return waste < 0;
-        }
-        return seasonal > bestSeasonal;
     }
+
+    record Diversity(int penalty, int overCap, int sameDayRepeats, int daysWithoutProtein) {
+    }
+
+    // Penalty points. Repeating a dish within a day is worst, then over-using a dish in the week.
+    static final int P_SAME_DAY = 10;
+    static final int P_OVER_CAP = 6;
+    static final int P_NO_PROTEIN_DAY = 5;
+    static final int P_CONSECUTIVE = 4;
+    static final int P_SAME_PROTEIN_DAY = 3;
+    static final int P_PROTEIN_OVERUSE = 2;
+    static final int P_LOW_VEGETABLE_DAY = 2;
+    /** A day's lunch + dinner should bring at least this many grams of vegetables per person. */
+    static final int MIN_DAILY_VEGETABLE_GRAMS = 150;
+    /** No protein group should fill more than this share of lunches and dinners. */
+    static final double MAX_PROTEIN_SHARE = 0.35;
+
+    private Score score(Totals totals, List<MealAssignment> meals, int seasonal) {
+        return new Score(Math.max(0, totals.totalCentimes() - available), diversity(meals).penalty(),
+                totals.totalCentimes(), totals.wasteCentimes(), seasonal);
+    }
+
+    /** Works on partial plans too, so the greedy step can use it. */
+    Diversity diversity(List<MealAssignment> meals) {
+        int penalty = 0;
+        int overCap = 0;
+        int sameDay = 0;
+        Map<Long, Integer> uses = new HashMap<>();
+        Map<String, Long> byDaySlot = new HashMap<>();
+        Map<LocalDate, List<MealAssignment>> byDay = new TreeMap<>();
+        for (MealAssignment meal : meals) {
+            int count = uses.merge(meal.recipeId(), 1, Integer::sum);
+            if (count > varietyCap) {
+                overCap++;
+            }
+            byDaySlot.put(key(meal.date(), meal.slot()), meal.recipeId());
+            byDay.computeIfAbsent(meal.date(), d -> new ArrayList<>()).add(meal);
+        }
+        penalty += overCap * P_OVER_CAP;
+
+        for (MealAssignment meal : meals) {
+            Long yesterday = byDaySlot.get(key(meal.date().minusDays(1), meal.slot()));
+            if (yesterday != null && yesterday == meal.recipeId()) {
+                penalty += P_CONSECUTIVE;
+            }
+        }
+
+        int daysWithoutProtein = 0;
+        Map<ProteinGroup, Integer> mainProteins = new HashMap<>();
+        int mainMeals = 0;
+        for (List<MealAssignment> day : byDay.values()) {
+            for (int a = 0; a < day.size(); a++) {
+                for (int b = a + 1; b < day.size(); b++) {
+                    if (day.get(a).recipeId() == day.get(b).recipeId()) {
+                        sameDay++;
+                    }
+                }
+            }
+            List<RecipeCandidate> mains = day.stream()
+                    .filter(m -> "LUNCH".equals(m.slot()) || "DINNER".equals(m.slot()))
+                    .map(m -> catalog.recipes().get(m.recipeId()))
+                    .filter(Objects::nonNull)
+                    .toList();
+            if (!nutritionKnown || mains.isEmpty()) {
+                continue;
+            }
+            mainMeals += mains.size();
+            boolean anyProtein = false;
+            int vegetables = 0;
+            Set<ProteinGroup> seenToday = new java.util.HashSet<>();
+            for (RecipeCandidate recipe : mains) {
+                vegetables += recipe.vegetableGrams();
+                if (recipe.proteinGroup() != ProteinGroup.NONE) {
+                    anyProtein = true;
+                    mainProteins.merge(recipe.proteinGroup(), 1, Integer::sum);
+                    if (!seenToday.add(recipe.proteinGroup())) {
+                        penalty += P_SAME_PROTEIN_DAY;
+                    }
+                }
+            }
+            if (!anyProtein) {
+                daysWithoutProtein++;
+                penalty += P_NO_PROTEIN_DAY;
+            }
+            if (vegetables < MIN_DAILY_VEGETABLE_GRAMS) {
+                penalty += P_LOW_VEGETABLE_DAY;
+            }
+        }
+        penalty += sameDay * P_SAME_DAY;
+        if (mainMeals > 0) {
+            int limit = (int) Math.ceil(mainMeals * MAX_PROTEIN_SHARE);
+            for (int count : mainProteins.values()) {
+                penalty += Math.max(0, count - limit) * P_PROTEIN_OVERUSE;
+            }
+        }
+        return new Diversity(penalty, overCap, sameDay, daysWithoutProtein);
+    }
+
+    // --- helpers --------------------------------------------------------------------------------------------------
 
     private int seasonal(long recipeId) {
         return seasonalByRecipe.getOrDefault(recipeId, 0);
