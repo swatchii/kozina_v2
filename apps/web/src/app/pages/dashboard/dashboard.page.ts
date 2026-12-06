@@ -1,6 +1,8 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth/auth.service';
+import { BudgetSummary } from '../../core/budget/budget.models';
+import { BudgetService } from '../../core/budget/budget.service';
 import { HouseholdMember } from '../../core/household/household.models';
 import { HouseholdService } from '../../core/household/household.service';
 import { I18nService } from '../../core/i18n/i18n.service';
@@ -199,17 +201,27 @@ import { Preferences, UserService } from '../../core/user/user.service';
               <p class="text-[11px] font-bold tracking-[0.18em] text-brand-200 uppercase">
                 {{ i18n.t('dashboard.budget') }}
               </p>
-              <h2 class="mt-2 text-lg font-semibold tracking-tight">
-                {{ i18n.t('dashboard.budgetEmpty') }}
-              </h2>
-              <p class="mt-2 text-[13px] leading-relaxed text-brand-100/75">
-                {{ i18n.t('dashboard.next') }}
-              </p>
+              @if (budget(); as b) {
+                <h2 class="mt-2 text-2xl font-bold tracking-tight" dir="ltr">
+                  {{ mad(b.amountCentimes) }} <span class="text-sm font-medium text-brand-100/75">{{ b.currency }}</span>
+                </h2>
+                <p class="mt-2 text-[13px] leading-relaxed text-brand-100/75">
+                  {{ i18n.t('dashboard.budgetPeriod', { from: b.startsOn, to: b.endsOn }) }}
+                  · {{ i18n.t('budget.remaining') }} <span dir="ltr">{{ mad(b.remaining) }} {{ b.currency }}</span>
+                </p>
+              } @else {
+                <h2 class="mt-2 text-lg font-semibold tracking-tight">
+                  {{ i18n.t('dashboard.budgetEmpty') }}
+                </h2>
+                <p class="mt-2 text-[13px] leading-relaxed text-brand-100/75">
+                  {{ i18n.t('dashboard.next') }}
+                </p>
+              }
               <a
-                routerLink="/app/settings"
+                [routerLink]="budget() ? '/app/planner' : '/app/budget'"
                 class="mt-5 inline-flex items-center gap-2 rounded-xl bg-white/10 px-4 py-2.5 text-[12px] font-semibold text-white ring-1 ring-white/20 transition hover:bg-white/15"
               >
-                {{ i18n.t('dashboard.settings') }}
+                {{ i18n.t(budget() ? 'dashboard.toPlanner' : 'dashboard.toBudget') }}
                 <svg viewBox="0 0 20 20" class="size-3.5 rtl:-scale-x-100" fill="none" aria-hidden="true">
                   <path
                     d="M4 10h11m-4-4 4 4-4 4"
@@ -236,6 +248,8 @@ export class DashboardPage implements OnInit {
   readonly loading = signal(true);
   readonly failed = signal(false);
   readonly preferences = signal<Preferences | null>(null);
+  readonly budget = signal<BudgetSummary | null>(null);
+  private readonly budgetService = inject(BudgetService);
 
   readonly household = computed(
     () => this.householdService.detail()?.household ?? this.householdService.households()[0] ?? null,
@@ -251,7 +265,10 @@ export class DashboardPage implements OnInit {
     this.failed.set(false);
 
     this.householdService.load().subscribe({
-      next: () => this.loading.set(false),
+      next: () => {
+        this.loading.set(false);
+        this.loadBudget();
+      },
       error: () => {
         this.loading.set(false);
         this.failed.set(true);
@@ -262,6 +279,24 @@ export class DashboardPage implements OnInit {
       next: (preferences) => this.preferences.set(preferences),
       error: () => this.preferences.set(null),
     });
+  }
+
+  /** Active budget with its summary; a 404 just means there is none yet. */
+  private loadBudget(): void {
+    const id = this.household()?.id;
+    if (!id) return;
+    this.budgetService.active(id).subscribe({
+      next: (budget) =>
+        this.budgetService.summary(budget.id).subscribe({
+          next: (summary) => this.budget.set(summary),
+          error: () => this.budget.set(null),
+        }),
+      error: () => this.budget.set(null),
+    });
+  }
+
+  mad(centimes: number): string {
+    return (centimes / 100).toLocaleString('fr-MA', { maximumFractionDigits: 2 });
   }
 
   isOwner(member: HouseholdMember): boolean {
