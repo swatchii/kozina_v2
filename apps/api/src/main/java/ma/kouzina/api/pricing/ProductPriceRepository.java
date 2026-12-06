@@ -20,6 +20,9 @@ public interface ProductPriceRepository extends JpaRepository<ProductPrice, Long
 
     List<ProductPrice> findBySubmittedByOrderByCreatedAtDesc(Long userId);
 
+    Optional<ProductPrice> findByProduct_IdAndStore_IdAndObservedOnAndSourceAndSubmittedBy(
+            Long productId, Long storeId, LocalDate observedOn, String source, Long submittedBy);
+
     /** Approved observations up to a date, newest first; callers keep the first row per product. */
     @org.springframework.data.jpa.repository.Query("""
             select pp from ProductPrice pp

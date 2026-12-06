@@ -1,5 +1,5 @@
 import { Routes } from '@angular/router';
-import { authGuard, guestGuard } from './core/auth/auth.guard';
+import { adminGuard, authGuard, guestGuard } from './core/auth/auth.guard';
 
 export const routes: Routes = [
   {
@@ -57,6 +57,13 @@ export const routes: Routes = [
         path: 'budget',
         title: 'Budget — Kouzina',
         loadComponent: () => import('./pages/budget/budget.page').then((m) => m.BudgetPage),
+      },
+      {
+        path: 'admin/prices',
+        canActivate: [adminGuard],
+        title: 'Relevé des prix — Kouzina',
+        loadComponent: () =>
+          import('./pages/admin/admin-prices.page').then((m) => m.AdminPricesPage),
       },
       {
         path: 'settings',

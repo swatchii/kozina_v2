@@ -29,4 +29,12 @@ public interface RecipeRepository extends JpaRepository<Recipe, Long> {
             Pageable pageable);
 
     List<Recipe> findByIsPublicTrueOrderByIdAsc();
+
+    /** Rows of [ingredientId, number of public recipes using it]. */
+    @Query("""
+            select ri.ingredient.id, count(distinct ri.recipe.id) from RecipeIngredient ri
+            where ri.recipe.isPublic = true
+            group by ri.ingredient.id
+            """)
+    List<Object[]> countPublicRecipesByIngredient();
 }

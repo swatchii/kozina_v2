@@ -1,4 +1,4 @@
-import { Component, inject } from '@angular/core';
+import { Component, computed, inject } from '@angular/core';
 import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { AuthService } from '../core/auth/auth.service';
 import { I18nService } from '../core/i18n/i18n.service';
@@ -25,7 +25,7 @@ interface NavItem {
         </div>
 
         <nav class="mt-8 space-y-1" [attr.aria-label]="i18n.t('nav.menu')">
-          @for (item of navItems; track item.route) {
+          @for (item of desktopNav(); track item.route) {
             @if (item.ready) {
               <a
                 [routerLink]="item.route"
@@ -232,6 +232,20 @@ export class AppShellComponent {
       ],
     },
   ];
+
+  private readonly adminItems: NavItem[] = [
+    {
+      labelKey: 'nav.prices',
+      route: '/app/admin/prices',
+      ready: true,
+      paths: ['M3 12V4h8l10 10-8 8L3 12Z', 'M7.5 7.5h.01'],
+    },
+  ];
+
+  /** Admin tools appear only for admins; the API enforces the role either way. */
+  readonly desktopNav = computed(() =>
+    this.auth.user()?.role === 'ADMIN' ? [...this.navItems, ...this.adminItems] : this.navItems,
+  );
 
   /** Settings is left out of the bottom bar: the dashboard links to it. */
   private static readonly MOBILE_ROUTES = [

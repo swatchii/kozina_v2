@@ -116,6 +116,17 @@ Integration tests expect a test database with the default credentials above. Cre
 | GET/POST | `/api/v1/households/{id}/members` | list / add member |
 | PATCH/DELETE | `/api/v1/households/{id}/members/{memberId}` | update / remove |
 
+## Getting real prices
+
+The planner only uses `APPROVED` rows in `product_prices`. Two admin tools (web: **Relevé des prix**, visible to `ADMIN` users) feed it honestly:
+
+1. **Shelf prices** — `POST /api/v1/admin/pricing/shelf-prices`. An admin records what a store displays (store, date, pack size, price). Missing pack sizes are created for that store. Rows are saved as `ADMIN` / `VERIFIED` / `APPROVED`; re-entering the same pack on the same day corrects it. A checklist (`GET /api/v1/admin/pricing/checklist`) lists every recipe ingredient, unpriced first.
+2. **Wholesale bulletin** — `POST /api/v1/admin/pricing/reference-prices`. The weekly Casablanca wholesale-market bulletin (Casablanca Prestations) is copied in as min–max per kg. It lives in `reference_prices`, is **never** used for costing, and only flags shelf prices below the wholesale floor or above 3× its ceiling. A bulletin with any invalid line is rejected whole.
+
+No prices are scraped from retailer websites: automated collection from Marjane / Carrefour / Aswak Assalam needs their permission or terms that allow it.
+
+To make a user admin locally: `update users set role = 'ADMIN' where email = '…';` then sign in again.
+
 ## API surface (Phase 3)
 
 | Method | Path | Purpose |
