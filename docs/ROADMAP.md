@@ -46,7 +46,8 @@ docker compose -f infra/docker-compose.yml up --build   # register/login works i
 ## Phase 3 — Recipes, plans, grocery list
 
 - [x] Migrations: `recipes`, `recipe_ingredients`, `recipe_steps`, tags/allergens, `recipe_meal_slots`, `meal_plans`, `meals`, `shopping_lists`, `shopping_list_items` (Flyway V6)
-- [x] Seed 27 recipes (Moroccan classics + international), per-serving quantities in base units; allergens and GLUTEN_FREE / LACTOSE_FREE derived from ingredients (V7)
+- [x] Seed 59 recipes (Moroccan classics + international), per-serving quantities in base units; allergens and GLUTEN_FREE / LACTOSE_FREE derived from ingredients (V7, V11)
+- [x] Recipe photography: 59 openly licensed photos vendored under `apps/web/public/recipes`, attribution columns + `ck_recipes_image_attribution`, shown with credit/source/licence in the planner (V12; see [RECIPE-PHOTOS.md](RECIPE-PHOTOS.md))
 - [x] Deterministic planner v1 (greedy seed plan + best-improvement local search) — no AI yet (`optimization/`)
 - [x] Plan endpoints: generate, list, get, activate, regenerate (keeps locks), meal replace / lock / servings
 - [x] Consolidated grocery list with pack rounding and pantry deduction, rewritten on every plan change; purchased ticks survive

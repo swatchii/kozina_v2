@@ -15,6 +15,7 @@ import ma.kouzina.api.optimization.EngineModels.Catalog;
 import ma.kouzina.api.optimization.EngineModels.MealAssignment;
 import ma.kouzina.api.optimization.EngineModels.PriceOption;
 import ma.kouzina.api.recipe.dto.RecipeDetailResponse;
+import ma.kouzina.api.recipe.dto.RecipeImageResponse;
 import ma.kouzina.api.recipe.dto.RecipeSummaryResponse;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -79,6 +80,7 @@ public class RecipeService {
                 recipe.getSlots().stream().sorted().toList(),
                 recipe.getDietaryTags().stream().sorted().toList(),
                 recipe.getAllergens().stream().sorted().toList(),
+                RecipeImageResponse.from(recipe),
                 lines, steps, costPerServing(recipe, options), missing);
     }
 

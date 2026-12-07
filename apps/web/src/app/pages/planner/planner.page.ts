@@ -16,6 +16,7 @@ import {
   RecipeDetail,
 } from '../../core/plan/plan.models';
 import { PlanService } from '../../core/plan/plan.service';
+import { RecipePhotoComponent } from '../../shared/recipe-photo/recipe-photo.component';
 
 interface DayColumn {
   date: string;
@@ -24,7 +25,7 @@ interface DayColumn {
 
 @Component({
   selector: 'app-planner-page',
-  imports: [RouterLink],
+  imports: [RouterLink, RecipePhotoComponent],
   template: `
     <div class="space-y-6">
       <header class="rise">
@@ -189,35 +190,43 @@ interface DayColumn {
               <h3 class="text-sm font-bold text-ink-900">{{ dayLabel(day.date) }}</h3>
               @for (meal of day.meals; track $index) {
                 @if (meal) {
-                  <div class="rounded-2xl border border-sand-200/80 bg-white p-3" [class.border-brand-300]="meal.locked">
-                    <p class="text-[10px] font-bold tracking-[0.12em] text-ink-500 uppercase">{{ i18n.t('slot.' + meal.slot) }}</p>
-                    <button type="button" class="mt-0.5 text-start text-sm font-semibold text-ink-900 hover:text-brand-700"
-                      (click)="showRecipe(meal)">{{ meal.recipe.name }}</button>
-                    <p class="mt-0.5 text-[11px] text-ink-500">
-                      {{ meal.recipe.totalMinutes }} {{ i18n.t('plan.min') }} ·
-                      <span dir="ltr">{{ money(meal.estimatedCost) }}</span>
-                    </p>
-                    <div class="mt-2 flex flex-wrap items-center gap-1.5">
-                      <div class="flex items-center rounded-lg border border-sand-200" [attr.aria-label]="i18n.t('plan.servings')">
-                        <button type="button" class="px-2 py-0.5 text-sm" [disabled]="busy() || meal.servings <= 1"
-                          [attr.aria-label]="i18n.t('plan.fewer')"
-                          (click)="run(planService.setServings(p.id, meal.id, meal.servings - 1))">−</button>
-                        <span class="px-1.5 text-xs font-semibold">{{ meal.servings }}</span>
-                        <button type="button" class="px-2 py-0.5 text-sm" [disabled]="busy() || meal.servings >= 20"
-                          [attr.aria-label]="i18n.t('plan.more')"
-                          (click)="run(planService.setServings(p.id, meal.id, meal.servings + 1))">+</button>
-                      </div>
-                      <button type="button" class="rounded-lg border border-sand-200 px-2 py-0.5 text-[11px] font-semibold text-ink-700"
-                        [disabled]="busy()" [attr.aria-pressed]="meal.locked"
-                        (click)="run(planService.lockMeal(p.id, meal.id, !meal.locked))">
-                        {{ meal.locked ? i18n.t('plan.unlock') : i18n.t('plan.lock') }}
-                      </button>
-                      @if (!meal.locked) {
+                  <div class="overflow-hidden rounded-2xl border border-sand-200/80 bg-white"
+                    [class.border-brand-300]="meal.locked">
+                    <button type="button" class="block aspect-[16/9] w-full"
+                      [attr.aria-label]="i18n.t('recipe.view') + ' : ' + meal.recipe.name" (click)="showRecipe(meal)">
+                      <app-recipe-photo [src]="meal.recipe.imageUrl"
+                        [alt]="i18n.t('recipe.photoAlt', { name: meal.recipe.name })" />
+                    </button>
+                    <div class="p-3">
+                      <p class="text-[10px] font-bold tracking-[0.12em] text-ink-500 uppercase">{{ i18n.t('slot.' + meal.slot) }}</p>
+                      <button type="button" class="mt-0.5 text-start text-sm font-semibold text-ink-900 hover:text-brand-700"
+                        (click)="showRecipe(meal)">{{ meal.recipe.name }}</button>
+                      <p class="mt-0.5 text-[11px] text-ink-500">
+                        {{ meal.recipe.totalMinutes }} {{ i18n.t('plan.min') }} ·
+                        <span dir="ltr">{{ money(meal.estimatedCost) }}</span>
+                      </p>
+                      <div class="mt-2 flex flex-wrap items-center gap-1.5">
+                        <div class="flex items-center rounded-lg border border-sand-200" [attr.aria-label]="i18n.t('plan.servings')">
+                          <button type="button" class="px-2 py-0.5 text-sm" [disabled]="busy() || meal.servings <= 1"
+                            [attr.aria-label]="i18n.t('plan.fewer')"
+                            (click)="run(planService.setServings(p.id, meal.id, meal.servings - 1))">−</button>
+                          <span class="px-1.5 text-xs font-semibold">{{ meal.servings }}</span>
+                          <button type="button" class="px-2 py-0.5 text-sm" [disabled]="busy() || meal.servings >= 20"
+                            [attr.aria-label]="i18n.t('plan.more')"
+                            (click)="run(planService.setServings(p.id, meal.id, meal.servings + 1))">+</button>
+                        </div>
                         <button type="button" class="rounded-lg border border-sand-200 px-2 py-0.5 text-[11px] font-semibold text-ink-700"
-                          [disabled]="busy()" (click)="run(planService.replaceMeal(p.id, meal.id))">
-                          {{ i18n.t('plan.replace') }}
+                          [disabled]="busy()" [attr.aria-pressed]="meal.locked"
+                          (click)="run(planService.lockMeal(p.id, meal.id, !meal.locked))">
+                          {{ meal.locked ? i18n.t('plan.unlock') : i18n.t('plan.lock') }}
                         </button>
-                      }
+                        @if (!meal.locked) {
+                          <button type="button" class="rounded-lg border border-sand-200 px-2 py-0.5 text-[11px] font-semibold text-ink-700"
+                            [disabled]="busy()" (click)="run(planService.replaceMeal(p.id, meal.id))">
+                            {{ i18n.t('plan.replace') }}
+                          </button>
+                        }
+                      </div>
                     </div>
                   </div>
                 }
@@ -234,6 +243,21 @@ interface DayColumn {
         <div class="fixed inset-0 z-30 flex items-end justify-center bg-ink-900/30 p-4 sm:items-center" (click)="recipe.set(null)">
           <section role="dialog" aria-modal="true" [attr.aria-label]="r.name"
             class="card max-h-[85dvh] w-full max-w-lg overflow-y-auto p-6" (click)="$event.stopPropagation()">
+            @if (r.image; as image) {
+              <figure class="mb-4 overflow-hidden rounded-xl border border-sand-200/60">
+                <div class="aspect-[16/9]">
+                  <app-recipe-photo [src]="image.url" [alt]="i18n.t('recipe.photoAlt', { name: r.name })" />
+                </div>
+                <figcaption class="bg-sand-50 px-3 py-2 text-[10px] leading-snug text-ink-500">
+                  {{ i18n.t('recipe.photoCredit') }}
+                  <a [href]="image.sourceUrl" target="_blank" rel="noopener noreferrer nofollow"
+                    class="underline decoration-dotted underline-offset-2 hover:text-brand-700">{{ image.credit }}</a>
+                  ·
+                  <a [href]="image.licenseUrl" target="_blank" rel="noopener noreferrer nofollow"
+                    class="underline decoration-dotted underline-offset-2 hover:text-brand-700">{{ image.license }}</a>
+                </figcaption>
+              </figure>
+            }
             <div class="flex items-start gap-3">
               <div>
                 <h2 class="text-lg font-bold text-ink-900">{{ r.name }}</h2>

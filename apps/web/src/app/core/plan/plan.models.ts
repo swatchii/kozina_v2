@@ -10,11 +10,19 @@ export interface PlanWarning {
   message: string;
 }
 
+export interface RecipeImage {
+  url: string;
+  credit: string;
+  sourceUrl: string;
+  license: string;
+  licenseUrl: string;
+}
+
 export interface PlanMeal {
   id: number;
   date: string;
   slot: MealSlot;
-  recipe: { id: number; name: string; totalMinutes: number };
+  recipe: { id: number; name: string; totalMinutes: number; imageUrl: string | null };
   servings: number;
   estimatedCost: Money;
   locked: boolean;
@@ -113,6 +121,7 @@ export interface RecipeDetail {
   slots: MealSlot[];
   dietaryTags: string[];
   allergens: string[];
+  image: RecipeImage | null;
   ingredients: {
     ingredientId: number;
     code: string;

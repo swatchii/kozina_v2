@@ -188,6 +188,15 @@ class PlanApiIntegrationTest {
         JsonNode page = json(mockMvc.perform(get("/api/v1/recipes").param("size", "100")
                 .header("Authorization", "Bearer " + token)).andExpect(status().isOk()));
         assertThat(page.get("totalElements").asInt()).isEqualTo(59);
+        for (JsonNode r : page.get("content")) {
+            JsonNode image = r.get("image");
+            assertThat(image.isObject()).as("every seeded recipe ships with a photo").isTrue();
+            assertThat(image.get("url").asText()).startsWith("/recipes/");
+            assertThat(image.get("credit").asText()).isNotBlank();
+            assertThat(image.get("sourceUrl").asText()).startsWith("http");
+            assertThat(image.get("license").asText()).isNotBlank();
+            assertThat(image.get("licenseUrl").asText()).startsWith("https://creativecommons.org/");
+        }
 
         JsonNode quickVegan = json(mockMvc.perform(get("/api/v1/recipes")
                 .param("tag", "VEGAN").param("maxMinutes", "30").param("size", "100")
@@ -202,6 +211,9 @@ class PlanApiIntegrationTest {
                 .header("Authorization", "Bearer " + token)).andExpect(status().isOk()));
         assertThat(detail.get("steps").size()).isGreaterThan(0);
         assertThat(detail.get("ingredients").size()).isGreaterThan(0);
+        assertThat(detail.at("/image/url").asText())
+                .isEqualTo(page.at("/content/0/image/url").asText());
+        assertThat(detail.at("/image/credit").asText()).isNotBlank();
         assertThat(detail.hasNonNull("costPerServing")).as("no cost without approved prices").isFalse();
         assertThat(detail.get("missingPrices").size()).isGreaterThan(0);
     }
@@ -223,6 +235,9 @@ class PlanApiIntegrationTest {
         assertThat(plan.get("substitutions").isArray()).isTrue();
         assertThat(plan.hasNonNull("shortfall")).isFalse();
         assertThat(plan.get("warnings").toString()).doesNotContain("BUDGET_SHORTFALL");
+        for (JsonNode meal : plan.get("meals")) {
+            assertThat(meal.at("/recipe/imageUrl").asText()).startsWith("/recipes/");
+        }
 
         long planId = plan.get("id").asLong();
         JsonNode reloaded = json(mockMvc.perform(get("/api/v1/plans/{id}", planId)

@@ -395,7 +395,7 @@ public class PlannerService {
                 .map(m -> new PlanResponse.MealResponse(
                         m.getId(), m.getMealDate(), m.getSlot(),
                         new PlanResponse.RecipeRef(m.getRecipe().getId(), m.getRecipe().getName(),
-                                m.getRecipe().getTotalMinutes()),
+                                m.getRecipe().getTotalMinutes(), m.getRecipe().getImageUrl()),
                         m.getServings(), Money.of(m.getEstimatedCostCentimes(), currency), m.isLocked()))
                 .toList();
         String storeName = plan.getStoreId() == null ? null

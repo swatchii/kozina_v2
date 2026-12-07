@@ -81,6 +81,6 @@ public record PlanResponse(
             boolean locked) {
     }
 
-    public record RecipeRef(Long id, String name, int totalMinutes) {
+    public record RecipeRef(Long id, String name, int totalMinutes, String imageUrl) {
     }
 }

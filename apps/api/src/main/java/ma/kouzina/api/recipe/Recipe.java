@@ -58,6 +58,18 @@ public class Recipe {
     @Column(name = "image_url", length = 500)
     private String imageUrl;
 
+    @Column(name = "image_credit", length = 320)
+    private String imageCredit;
+
+    @Column(name = "image_source_url", length = 500)
+    private String imageSourceUrl;
+
+    @Column(name = "image_license", length = 60)
+    private String imageLicense;
+
+    @Column(name = "image_license_url", length = 500)
+    private String imageLicenseUrl;
+
     @Column(name = "created_by")
     private Long createdBy;
 
@@ -144,6 +156,22 @@ public class Recipe {
 
     public String getImageUrl() {
         return imageUrl;
+    }
+
+    public String getImageCredit() {
+        return imageCredit;
+    }
+
+    public String getImageSourceUrl() {
+        return imageSourceUrl;
+    }
+
+    public String getImageLicense() {
+        return imageLicense;
+    }
+
+    public String getImageLicenseUrl() {
+        return imageLicenseUrl;
     }
 
     public Long getCreatedBy() {

@@ -23,6 +23,7 @@ public record RecipeDetailResponse(
         List<String> slots,
         List<String> dietaryTags,
         List<String> allergens,
+        RecipeImageResponse image,
         List<Ingredient> ingredients,
         List<Step> steps,
         Money costPerServing,

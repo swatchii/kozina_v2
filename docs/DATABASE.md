@@ -131,7 +131,7 @@ Only `status='APPROVED'` rows are used for costing; `APPROVED` + `VERIFIED` is t
 ## 4. Recipes
 
 ### recipes
-`id`, `slug` varchar(120) unique, `name` varchar(120), `country_code` char(2), `cuisine` varchar(40), `description` text, `servings` smallint check > 0, `prep_minutes` smallint, `cook_minutes` smallint, `difficulty` varchar(10) check (`EASY`,`MEDIUM`,`HARD`), `image_url` varchar(500) null, `created_by` → users null, `is_public` boolean default false, `source` varchar(30) check (`SEED`,`USER`,`AI`).
+`id`, `slug` varchar(120) unique, `name` varchar(120), `country_code` char(2), `cuisine` varchar(40), `description` text, `servings` smallint check > 0, `prep_minutes` smallint, `cook_minutes` smallint, `difficulty` varchar(10) check (`EASY`,`MEDIUM`,`HARD`), `image_url` varchar(500) null, `image_credit` varchar(320) null, `image_source_url` varchar(500) null, `image_license` varchar(60) null, `image_license_url` varchar(500) null, `created_by` → users null, `is_public` boolean default false, `source` varchar(30) check (`SEED`,`USER`,`AI`). A check constraint requires every non-null `image_url` to carry a credit, source URL, licence and licence URL: no unattributed photos.
 
 ### recipe_ingredients
 `id`, `recipe_id` → recipes cascade, `ingredient_id` → ingredients, `quantity` numeric(12,3) check > 0 (per serving, in base unit), `optional` boolean, `group_label` varchar(40) null, `note` varchar(255) null.

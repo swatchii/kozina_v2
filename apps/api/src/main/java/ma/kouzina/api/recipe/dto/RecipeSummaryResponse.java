@@ -19,6 +19,7 @@ public record RecipeSummaryResponse(
         List<String> slots,
         List<String> dietaryTags,
         List<String> allergens,
+        RecipeImageResponse image,
         Money costPerServing) {
 
     public static RecipeSummaryResponse from(Recipe recipe, Money costPerServing) {
@@ -33,6 +34,7 @@ public record RecipeSummaryResponse(
                 recipe.getSlots().stream().sorted().toList(),
                 recipe.getDietaryTags().stream().sorted().toList(),
                 recipe.getAllergens().stream().sorted().toList(),
+                RecipeImageResponse.from(recipe),
                 costPerServing);
     }
 }

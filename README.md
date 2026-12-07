@@ -23,7 +23,7 @@ Phase 1 ships registration, login, rotating refresh tokens, logout, household bo
 
 Phase 2 ships the catalog foundations: ingredients with translations / allergens / seasonality, stores, products with pack sizes, community price reports with admin moderation, pantry CRUD with expiry suggestions, and budget CRUD with summary (spent/remaining/daily allowance).
 
-Phase 3 ships 27 seed recipes, a deterministic planner (cost-minimizing, constraint-safe, reports shortfalls instead of hiding them), plan editing (replace / lock / servings / regenerate) and a consolidated, pack-rounded shopping list that always matches the plan total. **The catalog ships without prices on purpose:** plans can only be generated once real prices have been reported and approved; until then the API explains which ingredients are missing a price. See [ROADMAP.md](docs/ROADMAP.md#phase-3--recipes-plans-grocery-list) for what is deferred.
+Phase 3 ships 59 seed recipes (Moroccan classics + international), a deterministic planner (cost-minimizing, constraint-safe, reports shortfalls instead of hiding them), plan editing (replace / lock / servings / regenerate) and a consolidated, pack-rounded shopping list that always matches the plan total. Every recipe carries a real, openly licensed photo vendored with the app and shown with its attribution (see [RECIPE-PHOTOS.md](docs/RECIPE-PHOTOS.md)). **The catalog ships without prices on purpose:** plans can only be generated once real prices have been reported and approved; until then the API explains which ingredients are missing a price. See [ROADMAP.md](docs/ROADMAP.md#phase-3--recipes-plans-grocery-list) for what is deferred.
 
 Phase 4 adds budget intelligence on top of the planner: diet-safe, strictly cheaper ingredient substitutions (always surfaced), a waste metric and Moroccan seasonal preference, single-store shopping with an explicit fallback, and structured shortfall options (increase budget, remove N meals of a slot, swap X→Y) computed from real basket deltas. The engine is pure Java, property-tested for invariants I1–I7, golden-file tested and stays under the 300 ms budget for 7×3 meals over 200 recipes. See [BUDGET-ENGINE.md](docs/BUDGET-ENGINE.md).
 
@@ -44,6 +44,7 @@ docs/       architecture, database, API, budget engine, AI strategy, roadmap
 - [Database schema](docs/DATABASE.md)
 - [REST API](docs/API.md)
 - [Budget optimization engine](docs/BUDGET-ENGINE.md)
+- [Recipe photos and attribution](docs/RECIPE-PHOTOS.md)
 - [AI strategy](docs/AI-STRATEGY.md)
 - [Roadmap](docs/ROADMAP.md)
 
