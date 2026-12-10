@@ -18,14 +18,54 @@ export interface RecipeImage {
   licenseUrl: string;
 }
 
+export interface DiningOutRef {
+  externalId?: string | null;
+  name: string;
+  cuisine?: string | null;
+  address?: string | null;
+  lat?: number | null;
+  lon?: number | null;
+  url?: string | null;
+  source?: string | null;
+  estimatedCost?: Money | null;
+}
+
+export interface RestaurantSuggestion {
+  externalId: string;
+  source: string;
+  name: string;
+  cuisine?: string | null;
+  address?: string | null;
+  lat?: number | null;
+  lon?: number | null;
+  distanceMeters?: number | null;
+  priceRange?: string | null;
+  rating?: string | null;
+  photoUrl?: string | null;
+  mapsUrl?: string | null;
+  openingHours?: string | null;
+  phone?: string | null;
+  website?: string | null;
+}
+
+export interface RestaurantSearchResponse {
+  source: string;
+  centerLat: number;
+  centerLon: number;
+  items: RestaurantSuggestion[];
+  notice?: string | null;
+}
+
 export interface PlanMeal {
   id: number;
   date: string;
   slot: MealSlot;
-  recipe: { id: number; name: string; totalMinutes: number; imageUrl: string | null };
+  recipe: { id: number; name: string; totalMinutes: number; imageUrl: string | null } | null;
   servings: number;
   estimatedCost: Money;
   locked: boolean;
+  mealType?: 'RECIPE' | 'DINING_OUT';
+  diningOut?: DiningOutRef | null;
 }
 
 export interface PlanSubstitution {
@@ -70,6 +110,7 @@ export interface Plan {
   slots: MealSlot[];
   maxCookMinutes: number;
   singleStore: boolean;
+  planningMode?: 'STANDARD' | 'STUDENT' | string;
   budget: Money;
   reserve: Money;
   available: Money;
@@ -105,7 +146,11 @@ export interface GeneratePlanPayload {
   slots?: MealSlot[];
   maxCookMinutes?: number;
   servings?: number;
+  budgetCentimes?: number;
+  reservePercent?: number;
   singleStore?: boolean;
+  restaurantMealsPerWeek?: number;
+  planningMode?: 'STANDARD' | 'STUDENT';
 }
 
 export interface RecipeDetail {
@@ -138,13 +183,14 @@ export interface RecipeDetail {
 
 export interface ShoppingItem {
   id: number;
-  ingredientId: number;
+  ingredientId: number | null;
   code: string;
   name: string;
   category: string;
   requiredQty: number;
   pantryQty: number;
   purchaseQty: number;
+  leftoverQty?: number;
   packCount: number;
   unit: string;
   productId?: number | null;
@@ -154,6 +200,9 @@ export interface ShoppingItem {
   total: Money;
   priced: boolean;
   purchased: boolean;
+  custom?: boolean;
+  removed?: boolean;
+  usedByMeals?: { mealId: number; slot: MealSlot; recipeName: string }[];
 }
 
 export interface ShoppingList {

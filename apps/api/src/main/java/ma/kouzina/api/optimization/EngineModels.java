@@ -23,6 +23,8 @@ public final class EngineModels {
      * A recipe as the engine sees it. {@code perServing} maps ingredientId to quantity in base unit.
      *
      * @param vegetableGrams grams of vegetables per serving
+     * @param cuisine cuisine family (e.g. MOROCCAN, INTERNATIONAL); used only for diversity scoring
+     * @param slug stable recipe slug; used only for diversity/similarity heuristics
      */
     public record RecipeCandidate(
             long id,
@@ -32,12 +34,19 @@ public final class EngineModels {
             Set<String> dietaryTags,
             Map<Long, BigDecimal> perServing,
             ProteinGroup proteinGroup,
-            int vegetableGrams) {
+            int vegetableGrams,
+            String cuisine,
+            String slug) {
 
         /** Recipe without nutrition hints (protein group unknown, no vegetables): used by synthetic fixtures. */
         public RecipeCandidate(long id, String name, int totalMinutes, Set<String> slots, Set<String> dietaryTags,
                 Map<Long, BigDecimal> perServing) {
-            this(id, name, totalMinutes, slots, dietaryTags, perServing, ProteinGroup.NONE, 0);
+            this(id, name, totalMinutes, slots, dietaryTags, perServing, ProteinGroup.NONE, 0, "UNKNOWN", "");
+        }
+
+        public RecipeCandidate(long id, String name, int totalMinutes, Set<String> slots, Set<String> dietaryTags,
+                Map<Long, BigDecimal> perServing, ProteinGroup proteinGroup, int vegetableGrams) {
+            this(id, name, totalMinutes, slots, dietaryTags, perServing, proteinGroup, vegetableGrams, "UNKNOWN", "");
         }
     }
 
@@ -86,13 +95,21 @@ public final class EngineModels {
             Set<Long> excludedIngredientIds,
             Map<Long, BigDecimal> pantry,
             long seed,
-            boolean singleStore) {
+            boolean singleStore,
+            boolean studentMode) {
 
         public PlanRequest(long budgetCentimes, BigDecimal reservePercent, LocalDate start, LocalDate end,
                 List<String> slots, int servings, int maxCookMinutes, Set<String> requiredDietaryTags,
                 Set<Long> excludedIngredientIds, Map<Long, BigDecimal> pantry, long seed) {
             this(budgetCentimes, reservePercent, start, end, slots, servings, maxCookMinutes,
-                    requiredDietaryTags, excludedIngredientIds, pantry, seed, false);
+                    requiredDietaryTags, excludedIngredientIds, pantry, seed, false, false);
+        }
+
+        public PlanRequest(long budgetCentimes, BigDecimal reservePercent, LocalDate start, LocalDate end,
+                List<String> slots, int servings, int maxCookMinutes, Set<String> requiredDietaryTags,
+                Set<Long> excludedIngredientIds, Map<Long, BigDecimal> pantry, long seed, boolean singleStore) {
+            this(budgetCentimes, reservePercent, start, end, slots, servings, maxCookMinutes,
+                    requiredDietaryTags, excludedIngredientIds, pantry, seed, singleStore, false);
         }
 
         public int durationDays() {

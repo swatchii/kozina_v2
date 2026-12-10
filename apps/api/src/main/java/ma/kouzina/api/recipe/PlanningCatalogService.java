@@ -101,7 +101,9 @@ public class PlanningCatalogService {
                 Set.copyOf(recipe.getDietaryTags()),
                 perServing,
                 proteinGroup(byCode),
-                vegetableGrams);
+                vegetableGrams,
+                recipe.getCuisine() == null ? "UNKNOWN" : recipe.getCuisine(),
+                recipe.getSlug() == null ? "" : recipe.getSlug());
     }
 
     /**

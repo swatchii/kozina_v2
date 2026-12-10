@@ -73,6 +73,9 @@ public final class OptimizationEngine {
     private final long available;
     /** False for synthetic catalogs without protein data: protein rules are then skipped, not guessed. */
     private final boolean nutritionKnown;
+    private final boolean studentMode;
+    private final int repeatPenalty;
+    private final int similarPenalty;
 
     public OptimizationEngine(Catalog catalog, PlanRequest request, List<Warning> contextWarnings) {
         this.catalog = catalog;
@@ -80,7 +83,11 @@ public final class OptimizationEngine {
         this.contextWarnings = contextWarnings == null ? List.of() : List.copyOf(contextWarnings);
         this.costModel = new CostModel(catalog, request.pantry(), request.start());
         this.month = request.start().getMonthValue();
-        this.varietyCap = Math.max(1, (int) Math.ceil(request.durationDays() / 3.5));
+        // Target unique recipes across the plan. Repeats are allowed only as last resort (penalized, not hard-blocked).
+        this.varietyCap = 1;
+        this.studentMode = request.studentMode();
+        this.repeatPenalty = studentMode ? 120 : P_REPEAT;
+        this.similarPenalty = studentMode ? 20 : P_SIMILAR_RECIPE;
         long reserve = BigDecimal.valueOf(request.budgetCentimes())
                 .multiply(request.reservePercent() == null ? BigDecimal.ZERO : request.reservePercent())
                 .divide(BigDecimal.valueOf(100), 0, RoundingMode.CEILING)
@@ -148,8 +155,32 @@ public final class OptimizationEngine {
                     meals.add(new MealAssignment(day, slot, candidate.id(), request.servings(), false));
                     Score score = score(totals, meals, candidateSeasonal);
                     meals.remove(meals.size() - 1);
-                    if (bestScore == null || score.compareTo(bestScore) < 0
-                            || (score.compareTo(bestScore) == 0 && candidate.id() < best.id())) {
+                    boolean better;
+                    if (bestScore == null) {
+                        better = true;
+                    } else {
+                        int cmp = score.compareTo(bestScore);
+                        if (cmp < 0) {
+                            better = true;
+                        } else if (cmp == 0) {
+                            if (request.seed() != 0) {
+                                better = tieBreak(request.seed(), candidate.id(), day, slot, meals.size())
+                                        < tieBreak(request.seed(), best.id(), day, slot, meals.size());
+                            } else {
+                                better = candidate.id() < best.id();
+                            }
+                        } else if (request.seed() != 0
+                                && score.overBudget() == bestScore.overBudget()
+                                && score.diversity() == bestScore.diversity()
+                                && score.cost() <= bestScore.cost() + 300) {
+                            // Small cost window: prefer seed-varied choice for plan variety (non-zero seed only).
+                            better = tieBreak(request.seed(), candidate.id(), day, slot, meals.size())
+                                    < tieBreak(request.seed(), best.id(), day, slot, meals.size());
+                        } else {
+                            better = false;
+                        }
+                    }
+                    if (better) {
                         best = candidate;
                         bestScore = score;
                         bestSeasonal = candidateSeasonal;
@@ -160,7 +191,11 @@ public final class OptimizationEngine {
                 seasonal = bestSeasonal;
             }
         }
-        return finish(localSearch(meals));
+        List<MealAssignment> optimized = localSearch(meals);
+        if (studentMode) {
+            optimized = improveDiversityWithinBudget(optimized);
+        }
+        return finish(optimized);
     }
 
     /** Recosts an existing plan without changing any meal. */
@@ -202,6 +237,64 @@ public final class OptimizationEngine {
         List<MealAssignment> next = new ArrayList<>(meals);
         next.set(index, target.withRecipe(recipeId));
         return finish(next);
+    }
+
+    /**
+     * Student-mode pass: prefer unique recipes when they fit the same budget (budget correctness first).
+     */
+    private List<MealAssignment> improveDiversityWithinBudget(List<MealAssignment> start) {
+        List<MealAssignment> meals = new ArrayList<>(start);
+        Map<Long, BigDecimal> aggregate = costModel.aggregate(meals);
+        int currentSeasonal = seasonalScore(meals);
+        Score current = score(costModel.totalsOf(aggregate), meals, currentSeasonal);
+        for (int iteration = 0; iteration < MAX_ITER; iteration++) {
+            int bestIndex = -1;
+            long bestRecipe = -1;
+            Score bestScore = current;
+            int bestSeasonal = currentSeasonal;
+            Map<Long, BigDecimal> bestAggregate = null;
+            for (int i = 0; i < meals.size(); i++) {
+                MealAssignment meal = meals.get(i);
+                if (meal.locked()) continue;
+                RecipeCandidate currentRecipe = catalog.recipes().get(meal.recipeId());
+                if (currentRecipe == null) continue;
+                for (RecipeCandidate candidate : candidatesFor(meal.slot())) {
+                    if (candidate.id() == meal.recipeId()) continue;
+                    Map<Long, BigDecimal> trialAgg = costModel.replace(aggregate, currentRecipe, candidate, meal.servings());
+                    int trialSeasonal = currentSeasonal - seasonal(currentRecipe.id()) + seasonal(candidate.id());
+                    meals.set(i, meal.withRecipe(candidate.id()));
+                    Score trial = score(costModel.totalsOf(trialAgg), meals, trialSeasonal);
+                    meals.set(i, meal);
+                    // Budget correctness first: never accept a swap that worsens over-budget.
+                    if (trial.overBudget() > current.overBudget()) continue;
+                    // If currently within budget, do not cross over budget.
+                    if (current.overBudget() == 0 && trial.overBudget() > 0) continue;
+                    boolean better;
+                    if (trial.diversity() != bestScore.diversity()) {
+                        better = trial.diversity() < bestScore.diversity();
+                    } else if (trial.overBudget() != bestScore.overBudget()) {
+                        better = trial.overBudget() < bestScore.overBudget();
+                    } else if (trial.cost() != bestScore.cost()) {
+                        better = trial.cost() < bestScore.cost();
+                    } else {
+                        better = trial.waste() < bestScore.waste();
+                    }
+                    if (better) {
+                        bestScore = trial;
+                        bestSeasonal = trialSeasonal;
+                        bestIndex = i;
+                        bestRecipe = candidate.id();
+                        bestAggregate = trialAgg;
+                    }
+                }
+            }
+            if (bestIndex < 0) break;
+            meals.set(bestIndex, meals.get(bestIndex).withRecipe(bestRecipe));
+            aggregate = bestAggregate;
+            current = bestScore;
+            currentSeasonal = bestSeasonal;
+        }
+        return meals;
     }
 
     private List<MealAssignment> localSearch(List<MealAssignment> start) {
@@ -289,10 +382,13 @@ public final class OptimizationEngine {
                             + String.join(", ", codes(missingPriceIngredients)) + "."));
         }
         Diversity diversity = diversity(meals);
-        if (diversity.overCap() > 0 || diversity.sameDayRepeats() > 0) {
+        long unique = meals.stream().map(MealAssignment::recipeId).distinct().count();
+        if (unique < meals.size() || diversity.overCap() > 0 || diversity.sameDayRepeats() > 0) {
+            String reason = studentMode
+                    ? "Certaines recettes ont été répétées car aucune alternative éligible ne rentrait dans le budget total sans dépasser le plafond."
+                    : "Certaines recettes ont été répétées faute d'alternatives éligibles.";
             warnings.add(new Warning("VARIETY_RELAXED",
-                    "Pas assez de recettes eligibles : certaines recettes reviennent plus de "
-                            + varietyCap + " fois ou deux fois le meme jour."));
+                    "Variété incomplète (" + unique + "/" + meals.size() + " recettes uniques). " + reason));
         }
         if (diversity.daysWithoutProtein() > 0) {
             warnings.add(new Warning("BALANCE_LOW_PROTEIN",
@@ -537,14 +633,18 @@ public final class OptimizationEngine {
     record Diversity(int penalty, int overCap, int sameDayRepeats, int daysWithoutProtein) {
     }
 
-    // Penalty points. Repeating a dish within a day is worst, then over-using a dish in the week.
-    static final int P_SAME_DAY = 10;
-    static final int P_OVER_CAP = 6;
+    // Penalty points. Repeating a dish within a day is worst, then repeating at all in the week.
+    static final int P_SAME_DAY = 100;
+    static final int P_REPEAT = 40;        // any repeat beyond the first use (weekly uniqueness target)
+    static final int P_OVER_CAP = 20;      // extra when beyond hard cap (inventory pressure)
     static final int P_NO_PROTEIN_DAY = 5;
-    static final int P_CONSECUTIVE = 4;
+    static final int P_CONSECUTIVE = 6;    // same recipe in same slot on consecutive days
     static final int P_SAME_PROTEIN_DAY = 3;
     static final int P_PROTEIN_OVERUSE = 2;
     static final int P_LOW_VEGETABLE_DAY = 2;
+    static final int P_SIMILAR_RECIPE = 4; // near-duplicate dish (name/ingredients)
+    static final int P_SAME_CUISINE_STREAK = 1; // mild: avoid long same-cuisine lunch/dinner streaks
+    static final int P_BREAKFAST_REPEAT_TYPE = 3;
     /** A day's lunch + dinner should bring at least this many grams of vegetables per person. */
     static final int MIN_DAILY_VEGETABLE_GRAMS = 150;
     /** No protein group should fill more than this share of lunches and dinners. */
@@ -568,6 +668,12 @@ public final class OptimizationEngine {
             if (count > varietyCap) {
                 overCap++;
             }
+            if (count > 1) {
+                penalty += repeatPenalty; // any repeat is bad; unique target
+                if (studentMode) {
+                    penalty += (count - 1) * 30; // escalating penalty for repeated reuse in short student plans
+                }
+            }
             byDaySlot.put(key(meal.date(), meal.slot()), meal.recipeId());
             byDay.computeIfAbsent(meal.date(), d -> new ArrayList<>()).add(meal);
         }
@@ -584,6 +690,7 @@ public final class OptimizationEngine {
         Map<ProteinGroup, Integer> mainProteins = new HashMap<>();
         int mainMeals = 0;
         for (List<MealAssignment> day : byDay.values()) {
+            // same recipe twice in the same day (different slots)
             for (int a = 0; a < day.size(); a++) {
                 for (int b = a + 1; b < day.size(); b++) {
                     if (day.get(a).recipeId() == day.get(b).recipeId()) {
@@ -591,6 +698,20 @@ public final class OptimizationEngine {
                     }
                 }
             }
+
+            // similar/near-duplicate dishes on the same day (e.g. same base dish name/ingredients)
+            for (int a = 0; a < day.size(); a++) {
+                RecipeCandidate ra = catalog.recipes().get(day.get(a).recipeId());
+                if (ra == null) continue;
+                for (int b = a + 1; b < day.size(); b++) {
+                    RecipeCandidate rb = catalog.recipes().get(day.get(b).recipeId());
+                    if (rb == null) continue;
+                    if (similarRecipes(ra, rb)) {
+                        penalty += similarPenalty;
+                    }
+                }
+            }
+
             List<RecipeCandidate> mains = day.stream()
                     .filter(m -> "LUNCH".equals(m.slot()) || "DINNER".equals(m.slot()))
                     .map(m -> catalog.recipes().get(m.recipeId()))
@@ -628,7 +749,98 @@ public final class OptimizationEngine {
                 penalty += Math.max(0, count - limit) * P_PROTEIN_OVERUSE;
             }
         }
+
+        // Breakfast type diversity: avoid repeating same breakfast "type" too much.
+        penalty += breakfastTypePenalty(meals);
+        // Mild cuisine diversity for main meals (avoid long monotone streaks).
+        penalty += cuisinePenalty(meals);
+
         return new Diversity(penalty, overCap, sameDay, daysWithoutProtein);
+    }
+
+    // --- diversity helpers ---------------------------------------------------------------------------------------
+
+    private static boolean similarRecipes(RecipeCandidate a, RecipeCandidate b) {
+        if (a.id() == b.id()) return true;
+        String sa = normalizeName(a.slug().isBlank() ? a.name() : a.slug());
+        String sb = normalizeName(b.slug().isBlank() ? b.name() : b.slug());
+        if (!sa.isBlank() && sa.equals(sb)) return true;
+        // same base dish name (e.g. "tajine-poulet-..." variants) - conservative
+        String ba = baseDish(sa);
+        String bb = baseDish(sb);
+        if (!ba.isBlank() && ba.equals(bb) && a.proteinGroup() == b.proteinGroup()) return true;
+        // ingredient overlap (Jaccard) for very similar dishes
+        Set<Long> ia = a.perServing().keySet();
+        Set<Long> ib = b.perServing().keySet();
+        if (ia.isEmpty() || ib.isEmpty()) return false;
+        int inter = 0;
+        for (Long x : ia) if (ib.contains(x)) inter++;
+        double union = ia.size() + ib.size() - inter;
+        double jaccard = union == 0 ? 0 : inter / union;
+        return jaccard >= 0.85 && a.proteinGroup() == b.proteinGroup();
+    }
+
+    private static String normalizeName(String s) {
+        return s == null ? "" : s.toLowerCase(java.util.Locale.ROOT)
+                .replaceAll("[^a-z0-9]+", " ").trim();
+    }
+
+    private static String baseDish(String normalized) {
+        // keep first two tokens as a coarse family (e.g. "tajine poulet", "couscous poulet")
+        if (normalized.isBlank()) return "";
+        String[] parts = normalized.split("\\s+");
+        if (parts.length == 0) return "";
+        if (parts.length == 1) return parts[0];
+        return parts[0] + " " + parts[1];
+    }
+
+    private int breakfastTypePenalty(List<MealAssignment> meals) {
+        int penalty = 0;
+        Map<String, Integer> typeUses = new HashMap<>();
+        for (MealAssignment meal : meals) {
+            if (!"BREAKFAST".equals(meal.slot())) continue;
+            RecipeCandidate r = catalog.recipes().get(meal.recipeId());
+            if (r == null) continue;
+            String type = breakfastType(r);
+            int count = typeUses.merge(type, 1, Integer::sum);
+            if (count > 2) {
+                penalty += P_BREAKFAST_REPEAT_TYPE * (count - 2);
+            }
+        }
+        return penalty;
+    }
+
+    private static String breakfastType(RecipeCandidate r) {
+        String s = (r.slug() + " " + r.name()).toLowerCase(java.util.Locale.ROOT);
+        if (s.contains("egg") || s.contains("oeuf") || s.contains("omelet") || s.contains("shak")) return "eggs";
+        if (s.contains("msemen") || s.contains("baghrir") || s.contains("harcha") || s.contains("meloui") || s.contains("rghaif") || s.contains("pancake") || s.contains("crepe")) return "pancake";
+        if (s.contains("yaourt") || s.contains("yogurt") || s.contains("fruit") || s.contains("smoothie")) return "dairy-fruit";
+        if (s.contains("soupe") || s.contains("harira") || s.contains("bissara") || s.contains("porridge") || s.contains("assida") || s.contains("hssoua") || s.contains("oat")) return "porridge-soup";
+        if (s.contains("sandwich") || s.contains("toast") || s.contains("tartine") || s.contains("khobz") || s.contains("batbout")) return "bread";
+        if (r.proteinGroup() == EngineModels.ProteinGroup.EGG) return "eggs";
+        if (r.proteinGroup() == EngineModels.ProteinGroup.DAIRY) return "dairy-fruit";
+        return "other";
+    }
+
+    private int cuisinePenalty(List<MealAssignment> meals) {
+        int penalty = 0;
+        // penalize long same-cuisine streaks for lunch/dinner sequence
+        String last = null;
+        int streak = 0;
+        for (MealAssignment meal : meals) {
+            if (!("LUNCH".equals(meal.slot()) || "DINNER".equals(meal.slot()))) continue;
+            RecipeCandidate r = catalog.recipes().get(meal.recipeId());
+            if (r == null) continue;
+            String c = r.cuisine() == null ? "UNKNOWN" : r.cuisine();
+            if (c.equals(last)) {
+                streak++;
+                if (streak >= 3) penalty += P_SAME_CUISINE_STREAK; // mild
+            } else {
+                last = c;
+                streak = 1;
+            }
+        }
+        return penalty;
     }
 
     // --- helpers --------------------------------------------------------------------------------------------------
@@ -680,6 +892,19 @@ public final class OptimizationEngine {
             case "SNACK" -> "gouters";
             default -> slot.toLowerCase(java.util.Locale.ROOT) + "(s)";
         };
+    }
+
+    private static long tieBreak(long seed, long recipeId, LocalDate day, String slot, int position) {
+        // Deterministic per-seed tie breaker: same seed => same plan, different seed => different tie choices.
+        long x = seed ^ (recipeId * 0x9E3779B97F4A7C15L) ^ ((long) position * 0xBF58476D1CE4E5B9L);
+        x ^= (long) day.toEpochDay() * 0x94D049BB133111EBL;
+        x ^= (long) slot.hashCode() * 0xD6E8FEB86659FD93L;
+        x ^= (x >>> 33);
+        x *= 0xff51afd7ed558ccdL;
+        x ^= (x >>> 33);
+        x *= 0xc4ceb9fe1a85ec53L;
+        x ^= (x >>> 33);
+        return x;
     }
 
     private static String key(LocalDate date, String slot) {

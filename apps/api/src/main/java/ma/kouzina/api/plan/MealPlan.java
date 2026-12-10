@@ -109,6 +109,9 @@ public class MealPlan {
     @Column(columnDefinition = "text")
     private String shortfall;
 
+    @Column(name = "planning_mode", nullable = false, length = 20)
+    private String planningMode = "STANDARD";
+
     @Column(name = "store_id")
     private Long storeId;
 
@@ -322,6 +325,14 @@ public class MealPlan {
 
     public void setShortfall(String shortfall) {
         this.shortfall = shortfall;
+    }
+
+    public String getPlanningMode() {
+        return planningMode;
+    }
+
+    public void setPlanningMode(String planningMode) {
+        this.planningMode = planningMode;
     }
 
     public Long getStoreId() {

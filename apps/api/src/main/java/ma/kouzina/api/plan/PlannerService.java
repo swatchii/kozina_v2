@@ -53,7 +53,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Plan lifecycle. Every mutation re-runs the engine and rewrites the shopping list in the same transaction, so the
- * plan total, the meal costs and the list total are always computed together (docs/DATABASE.md §7 rule 5).
+ * plan total, the meal costs and the list total are always computed together (docs/DATABASE.md Â§7 rule 5).
  *
  * <p>Diet tags, exclusions and pantry are read from the household owner at each run, so editing a plan always
  * honours the current constraints.</p>
@@ -109,42 +109,58 @@ public class PlannerService {
     @Transactional
     public PlanResponse generate(Long householdId, Long userId, GeneratePlanRequest request) {
         Household household = households.requireMembership(householdId, userId);
+        boolean student = "STUDENT".equalsIgnoreCase(request.planningMode());
 
         LocalDate start = request.startsOn() != null ? request.startsOn() : LocalDate.now(clock);
-        LocalDate end = request.endsOn() != null ? request.endsOn() : start.plusDays(6);
+        LocalDate end = request.endsOn() != null ? request.endsOn() : (student ? start.plusDays(2) : start.plusDays(6));
         if (end.isBefore(start)) {
             throw badRequest("La date de fin doit etre posterieure a la date de debut.");
         }
-        if (end.toEpochDay() - start.toEpochDay() + 1 > MAX_PLAN_DAYS) {
+        long days = end.toEpochDay() - start.toEpochDay() + 1;
+        if (student && (days < 1 || days > 3)) {
+            throw badRequest("Le mode etudiant permet 1, 2 ou 3 jours.");
+        }
+        if (days > MAX_PLAN_DAYS) {
             throw badRequest("Un plan couvre au maximum " + MAX_PLAN_DAYS + " jours.");
         }
         List<String> slots = normalizeSlots(request.slots() == null ? DEFAULT_SLOTS : request.slots());
+        if (slots.isEmpty()) {
+            throw badRequest("Selectionnez au moins un type de repas.");
+        }
 
         UserPreference pref = preferences.findByUser_Id(household.getOwner().getId()).orElse(null);
+        int defaultCook = student ? 35 : 45;
         int maxCook = request.maxCookMinutes() != null ? request.maxCookMinutes()
-                : pref != null ? pref.getMaxCookMinutes() : 45;
+                : pref != null ? pref.getMaxCookMinutes() : defaultCook;
+        if (student) {
+            maxCook = Math.min(maxCook, 45); // keep recipes simple/quick for students
+        }
         int servings = request.servings() != null ? request.servings()
                 : Math.max(1, members.findByHousehold_IdOrderByCreatedAtAsc(householdId).size());
 
         Budget active = budgets.findByHousehold_IdAndActiveTrue(householdId).orElse(null);
         Long budget = request.budgetCentimes() != null ? request.budgetCentimes()
-                : active != null ? active.getAmountCentimes() : null;
+                : (student ? 10000L : (active != null ? active.getAmountCentimes() : null));
         if (budget == null) {
             throw new ApiException(ErrorCode.VALIDATION_FAILED, HttpStatus.UNPROCESSABLE_ENTITY,
                     "Aucun budget actif : creez un budget ou indiquez un montant.");
         }
         BigDecimal reserve = request.reservePercent() != null ? request.reservePercent()
-                : active != null ? active.getReservePercent() : BigDecimal.valueOf(8);
+                : (student ? BigDecimal.ZERO : (active != null ? active.getReservePercent() : BigDecimal.valueOf(8)));
 
         MealPlan plan = new MealPlan();
         plan.setHousehold(household);
-        plan.setBudgetId(request.budgetCentimes() == null && active != null ? active.getId() : null);
+        plan.setBudgetId(request.budgetCentimes() == null && !student && active != null ? active.getId() : null);
         plan.setName(request.name() == null || request.name().isBlank()
-                ? "Plan du " + start : request.name().trim());
+                ? (student ? "Plan Ã©tudiant du " + start : "Plan du " + start) : request.name().trim());
         plan.setStartsOn(start);
         plan.setEndsOn(end);
         plan.setSource("DETERMINISTIC");
-        plan.setSeed(0L);
+        plan.setPlanningMode(student ? "STUDENT" : "STANDARD");
+        // Deterministic for the same request; regenerate() randomizes seed for variety.
+        long seed = java.util.Objects.hash(householdId, start, end, slots, maxCook, servings,
+                budget != null ? budget : 0L, 31, plan.getPlanningMode());
+        plan.setSeed(seed == 0 ? 1L : seed);
         plan.setBudgetCentimes(budget);
         plan.setCurrency(household.getCurrency());
         plan.setReservePercent(reserve);
@@ -164,6 +180,13 @@ public class PlannerService {
             plan.getMeals().add(meal);
         }
         apply(plan, result);
+        if (student) {
+            annotateStudentBudget(plan);
+        }
+        applyRestaurantPlaceholders(plan, request);
+        if (request.restaurantMealsPerWeek() != null && request.restaurantMealsPerWeek() > 0) {
+            recalcTotals(plan);
+        }
         return toResponse(plan);
     }
 
@@ -198,6 +221,8 @@ public class PlannerService {
     public PlanResponse regenerate(Long planId, Long userId) {
         MealPlan plan = requirePlan(planId, userId);
         List<MealAssignment> locked = assignments(plan).stream().filter(MealAssignment::locked).toList();
+        // New seed so regeneration produces a different (but valid) plan.
+        plan.setSeed(java.util.concurrent.ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
         apply(plan, run(plan, engine -> engine.generate(locked)));
         return toResponse(plan);
     }
@@ -259,7 +284,8 @@ public class PlannerService {
 
         PlanRequest request = new PlanRequest(plan.getBudgetCentimes(), plan.getReservePercent(),
                 plan.getStartsOn(), plan.getEndsOn(), plan.getSlotList(), plan.getServings(),
-                plan.getMaxCookMinutes(), diet, excluded, pantryQty, plan.getSeed(), plan.isSingleStore());
+                plan.getMaxCookMinutes(), diet, excluded, pantryQty, plan.getSeed(), plan.isSingleStore(),
+                "STUDENT".equalsIgnoreCase(plan.getPlanningMode()));
         Catalog catalog = catalogService.load(plan.getStartsOn());
         try {
             return call.apply(new OptimizationEngine(catalog, request, context));
@@ -272,7 +298,7 @@ public class PlannerService {
                 message = "Aucune recette ne peut encore etre chiffree pour le creneau " + ex.slot()
                         + " : il manque des prix approuves.";
                 if (ex.closestRecipe() != null) {
-                    message += " Recette la plus proche : « " + ex.closestRecipe() + " » — il suffit d'ajouter le prix de : "
+                    message += " Recette la plus proche : Â« " + ex.closestRecipe() + " Â» â€” il suffit d'ajouter le prix de : "
                             + String.join(", ", ex.closestRecipeMissing()) + ".";
                 }
             }
@@ -282,7 +308,7 @@ public class PlannerService {
         }
     }
 
-    /** Pantry quantities in base units; expired items and unit mismatches are ignored and reported (§8). */
+    /** Pantry quantities in base units; expired items and unit mismatches are ignored and reported (Â§8). */
     private Map<Long, BigDecimal> pantryFor(Long householdId, LocalDate asOf, List<Warning> warnings) {
         Map<Long, BigDecimal> result = new TreeMap<>();
         Set<String> expired = new LinkedHashSet<>();
@@ -306,6 +332,60 @@ public class PlannerService {
                     "Unite incompatible, articles ignores : " + String.join(", ", mismatched) + "."));
         }
         return result;
+    }
+
+    private void applyRestaurantPlaceholders(MealPlan plan, GeneratePlanRequest request) {
+        int n = request.restaurantMealsPerWeek() == null ? 0 : Math.max(0, request.restaurantMealsPerWeek());
+        if (n <= 0 || plan.getMeals().isEmpty()) return;
+        java.util.Set<String> preferredDays = request.restaurantPreferredDays() == null ? java.util.Set.of()
+                : request.restaurantPreferredDays().stream().filter(x -> x != null && !x.isBlank()).map(String::toUpperCase).collect(java.util.stream.Collectors.toSet());
+        java.util.Set<String> preferredSlots = request.restaurantPreferredSlots() == null ? java.util.Set.of()
+                : request.restaurantPreferredSlots().stream().filter(x -> x != null && !x.isBlank()).map(String::toUpperCase).collect(java.util.stream.Collectors.toSet());
+        java.util.List<Meal> candidates = new java.util.ArrayList<>(plan.getMeals().stream()
+                .filter(m -> !m.isLocked() && !"DINING_OUT".equals(m.getMealType()))
+                .toList());
+        // prioritize preferred day/slot matches
+        candidates.sort((a,b) -> Integer.compare(scoreDiningCandidate(b, preferredDays, preferredSlots), scoreDiningCandidate(a, preferredDays, preferredSlots)));
+        int picked = 0;
+        for (Meal m : candidates) {
+            if (picked >= n) break;
+            // keep as pending selection (no fabricated restaurant)
+            m.setMealType("DINING_OUT");
+            m.setDiningOutCostCentimes(0L);
+            m.setEstimatedCostCentimes(0L);
+            m.setRestaurantName(null);
+            m.setRestaurantSource("PENDING_SELECTION");
+            m.setRestaurantExternalId(null);
+            m.setRestaurantCuisine(null);
+            m.setRestaurantAddress(null);
+            m.setRestaurantLat(null);
+            m.setRestaurantLon(null);
+            m.setRestaurantUrl(null);
+            // keep recipe for undo? no recipe was "chosen" as restaurant; but keep original as fallback? better keep null
+            m.setRecipe(null);
+            picked++;
+        }
+        if (picked < n) {
+            // not enough slots; leave as-is (no fake slots)
+            plan.setWarnings(appendWarning(plan.getWarnings(), "DINING_OUT_SLOTS_PARTIAL:" + picked + "/" + n));
+        }
+    }
+
+    private int scoreDiningCandidate(Meal m, java.util.Set<String> preferredDays, java.util.Set<String> preferredSlots) {
+        int score = 0;
+        if (!preferredDays.isEmpty()) {
+            String day = m.getMealDate().getDayOfWeek().name();
+            if (preferredDays.contains(day)) score += 2;
+        }
+        if (!preferredSlots.isEmpty() && preferredSlots.contains(m.getSlot())) score += 1;
+        return score;
+    }
+
+    private String appendWarning(String existing, String add) {
+        if (add == null || add.isBlank()) return existing;
+        if (existing == null || existing.isBlank()) return add;
+        if (existing.contains(add)) return existing;
+        return existing + ";" + add;
     }
 
     private void apply(MealPlan plan, PlanResult result) {
@@ -392,17 +472,27 @@ public class PlannerService {
             throw new IllegalStateException(e);
         }
         List<PlanResponse.MealResponse> meals = sortedMeals(plan).stream()
-                .map(m -> new PlanResponse.MealResponse(
-                        m.getId(), m.getMealDate(), m.getSlot(),
-                        new PlanResponse.RecipeRef(m.getRecipe().getId(), m.getRecipe().getName(),
-                                m.getRecipe().getTotalMinutes(), m.getRecipe().getImageUrl()),
-                        m.getServings(), Money.of(m.getEstimatedCostCentimes(), currency), m.isLocked()))
+                .map(m -> {
+                    PlanResponse.RecipeRef recipeRef = m.getRecipe() == null ? null
+                            : new PlanResponse.RecipeRef(m.getRecipe().getId(), m.getRecipe().getName(),
+                                    m.getRecipe().getTotalMinutes(), m.getRecipe().getImageUrl());
+                    PlanResponse.DiningOutRef diningOut = m.isDiningOut()
+                            ? new PlanResponse.DiningOutRef(m.getRestaurantExternalId(), m.getRestaurantName(),
+                                    m.getRestaurantCuisine(), m.getRestaurantAddress(), m.getRestaurantLat(),
+                                    m.getRestaurantLon(), m.getRestaurantUrl(), m.getRestaurantSource(),
+                                    Money.of(m.getDiningOutCostCentimes() == null ? 0 : m.getDiningOutCostCentimes(), currency))
+                            : null;
+                    return new PlanResponse.MealResponse(
+                            m.getId(), m.getMealDate(), m.getSlot(), recipeRef,
+                            m.getServings(), Money.of(m.getEstimatedCostCentimes(), currency), m.isLocked(),
+                            m.getMealType(), diningOut);
+                })
                 .toList();
         String storeName = plan.getStoreId() == null ? null
                 : stores.findById(plan.getStoreId()).map(Store::getName).orElse(null);
         return new PlanResponse(plan.getId(), plan.getHousehold().getId(), plan.getName(), plan.getStartsOn(),
                 plan.getEndsOn(), plan.getStatus(), plan.getSource(), plan.getFeasibility(), plan.getSeed(),
-                plan.getSlotList(), plan.getMaxCookMinutes(), plan.isSingleStore(),
+                plan.getSlotList(), plan.getMaxCookMinutes(), plan.isSingleStore(), plan.getPlanningMode(),
                 Money.of(plan.getBudgetCentimes(), currency),
                 Money.of(plan.getReserveCentimes(), currency),
                 Money.of(available, currency),
@@ -433,6 +523,123 @@ public class PlannerService {
         return new PlanResponse.ShortfallResponse(Money.of(shortfall.gapCentimes(), currency),
                 Money.of(shortfall.planCentimes(), currency),
                 Money.of(shortfall.availableCentimes(), currency), options);
+    }
+
+    @Transactional
+    public PlanResponse setDiningOut(Long planId, Long mealId, Long userId, ma.kouzina.api.plan.dto.DiningOutRequest request) {
+        MealPlan plan = requirePlan(planId, userId);
+        Meal meal = sortedMeals(plan).get(indexOf(plan, mealId));
+        if (request == null || request.name() == null || request.name().isBlank()) {
+            throw badRequest("Restaurant name is required.");
+        }
+        long cost = request.estimatedCostCentimes() == null ? meal.getEstimatedCostCentimes() : request.estimatedCostCentimes();
+        if (cost < 0) throw badRequest("Estimated cost must be positive.");
+        meal.setMealType("DINING_OUT");
+        meal.setDiningOutCostCentimes(cost);
+        meal.setEstimatedCostCentimes(cost);
+        meal.setRestaurantExternalId(request.externalId());
+        meal.setRestaurantSource(request.source() == null ? "OSM" : request.source());
+        meal.setRestaurantName(request.name().trim());
+        meal.setRestaurantCuisine(request.cuisine());
+        meal.setRestaurantAddress(request.address());
+        meal.setRestaurantLat(request.lat());
+        meal.setRestaurantLon(request.lon());
+        meal.setRestaurantUrl(request.url());
+        recalcTotals(plan);
+        return toResponse(plan);
+    }
+
+    @Transactional
+    public PlanResponse clearDiningOut(Long planId, Long mealId, Long userId) {
+        MealPlan plan = requirePlan(planId, userId);
+        Meal meal = sortedMeals(plan).get(indexOf(plan, mealId));
+        if (!meal.isDiningOut()) {
+            return toResponse(plan);
+        }
+        if (meal.getRecipe() == null) {
+            // The slot was reserved as "dining out, restaurant not chosen yet": undo returns it to that pending state
+            // instead of producing a recipe-less RECIPE meal.
+            meal.setMealType("DINING_OUT");
+            meal.setDiningOutCostCentimes(0L);
+            meal.setEstimatedCostCentimes(0L);
+            meal.setRestaurantSource("PENDING_SELECTION");
+        } else {
+            meal.setMealType("RECIPE");
+            meal.setDiningOutCostCentimes(null);
+            meal.setRestaurantSource(null);
+        }
+        meal.setRestaurantExternalId(null);
+        meal.setRestaurantName(null);
+        meal.setRestaurantCuisine(null);
+        meal.setRestaurantAddress(null);
+        meal.setRestaurantLat(null);
+        meal.setRestaurantLon(null);
+        meal.setRestaurantUrl(null);
+        recalcTotals(plan);
+        return toResponse(plan);
+    }
+
+    private void recalcTotals(MealPlan plan) {
+        List<Meal> all = sortedMeals(plan);
+        List<Meal> recipeMeals = all.stream()
+                .filter(m -> !m.isDiningOut() && m.getRecipe() != null)
+                .toList();
+        List<MealAssignment> recipeAssignments = recipeMeals.stream()
+                .map(m -> new MealAssignment(m.getMealDate(), m.getSlot(), m.getRecipe().getId(), m.getServings(), m.isLocked()))
+                .toList();
+        long diningOutTotal = all.stream().filter(Meal::isDiningOut)
+                .mapToLong(m -> m.getDiningOutCostCentimes() == null ? 0 : m.getDiningOutCostCentimes()).sum();
+        if (recipeAssignments.isEmpty()) {
+            plan.setEstimatedTotalCentimes(diningOutTotal);
+            plan.setFeasibility("FEASIBLE");
+            plan.setWarnings("[]");
+            plan.setSubstitutions("[]");
+            plan.setShortfall(null);
+            plan.setWasteCentimes(0);
+            plan.setWastePercent(0);
+            shopping.clearForPlan(plan.getId(), plan.getHousehold().getId());
+            return;
+        }
+        PlanResult result = run(plan, engine -> engine.evaluate(recipeAssignments));
+        for (int i = 0; i < recipeMeals.size(); i++) {
+            recipeMeals.get(i).setEstimatedCostCentimes(result.mealCostsCentimes().get(i));
+        }
+        plan.setEstimatedTotalCentimes(result.estimatedTotalCentimes() + diningOutTotal);
+        plan.setReserveCentimes(result.reserveCentimes());
+        plan.setFeasibility(result.feasibility().name());
+        plan.setWasteCentimes(result.wasteCentimes());
+        plan.setWastePercent(result.wastePercent());
+        plan.setSeasonalScore(result.seasonalScore());
+        plan.setStoreId(result.storeId());
+        try {
+            plan.setWarnings(json.writeValueAsString(result.warnings()));
+            plan.setSubstitutions(json.writeValueAsString(result.substitutions()));
+            plan.setShortfall(result.shortfall() == null ? null : json.writeValueAsString(result.shortfall()));
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException(e);
+        }
+        shopping.syncFromPlan(plan.getId(), plan.getHousehold().getId(), result);
+    }
+
+    private void annotateStudentBudget(MealPlan plan) {
+        if (!"INFEASIBLE".equals(plan.getFeasibility())) {
+            return;
+        }
+        try {
+            List<PlanResponse.PlanWarning> warnings = new ArrayList<>(json.readValue(plan.getWarnings(), WARNINGS));
+            boolean exists = warnings.stream().anyMatch(w -> "STUDENT_BUDGET_INSUFFICIENT".equals(w.code()));
+            if (!exists) {
+                long gap = Math.max(0, plan.getEstimatedTotalCentimes() - (plan.getBudgetCentimes() - plan.getReserveCentimes()));
+                String msg = "Budget Ã©tudiant insuffisant pour ce plan (dÃ©passement estimÃ© "
+                        + Money.of(gap).display() + "). Le total n'a pas Ã©tÃ© augmentÃ©: rÃ©duisez la durÃ©e, le nombre de personnes, "
+                        + "ou choisissez un budget total plus Ã©levÃ© (ex. 150 MAD). Des alternatives moins chÃ¨res sont proposÃ©es dans le dÃ©tail du plan.";
+                warnings.add(new PlanResponse.PlanWarning("STUDENT_BUDGET_INSUFFICIENT", msg));
+                plan.setWarnings(json.writeValueAsString(warnings));
+                plans.save(plan);
+            }
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     private static ApiException badRequest(String message) {

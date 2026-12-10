@@ -24,5 +24,9 @@ public record GeneratePlanRequest(
         @Min(1) @Max(20) Integer servings,
         @Positive Long budgetCentimes,
         @DecimalMin("0") @DecimalMax("30") BigDecimal reservePercent,
-        Boolean singleStore) {
+        Boolean singleStore,
+        @Min(0) @Max(21) Integer restaurantMealsPerWeek,
+        @Size(max = 7) List<String> restaurantPreferredDays,
+        @Size(max = 4) List<String> restaurantPreferredSlots,
+        String planningMode) {
 }

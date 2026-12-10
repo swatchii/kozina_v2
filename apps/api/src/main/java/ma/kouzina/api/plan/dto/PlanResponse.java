@@ -24,6 +24,7 @@ public record PlanResponse(
         List<String> slots,
         int maxCookMinutes,
         boolean singleStore,
+        String planningMode,
         Money budget,
         Money reserve,
         Money available,
@@ -78,9 +79,23 @@ public record PlanResponse(
             RecipeRef recipe,
             int servings,
             Money estimatedCost,
-            boolean locked) {
+            boolean locked,
+            String mealType,
+            DiningOutRef diningOut) {
     }
 
     public record RecipeRef(Long id, String name, int totalMinutes, String imageUrl) {
+    }
+
+    public record DiningOutRef(
+            String externalId,
+            String name,
+            String cuisine,
+            String address,
+            Double lat,
+            Double lon,
+            String url,
+            String source,
+            Money estimatedCost) {
     }
 }

@@ -22,4 +22,8 @@ public interface ShoppingListRepository extends JpaRepository<ShoppingList, Long
     @Modifying(flushAutomatically = true, clearAutomatically = false)
     @Query("delete from ShoppingListItem i where i.shoppingList.id = :listId")
     void deleteItems(@Param("listId") Long listId);
+
+    @Modifying(flushAutomatically = true, clearAutomatically = false)
+    @Query("delete from ShoppingListItem i where i.shoppingList.id = :listId and i.custom = false")
+    void deleteGeneratedItems(@Param("listId") Long listId);
 }

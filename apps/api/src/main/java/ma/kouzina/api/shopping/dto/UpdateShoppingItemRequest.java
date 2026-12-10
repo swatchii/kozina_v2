@@ -1,6 +1,6 @@
 package ma.kouzina.api.shopping.dto;
 
-import jakarta.validation.constraints.NotNull;
+import java.math.BigDecimal;
 
-public record UpdateShoppingItemRequest(@NotNull Boolean purchased) {
+public record UpdateShoppingItemRequest(Boolean purchased, BigDecimal purchaseQty, Boolean removed) {
 }

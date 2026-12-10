@@ -30,3 +30,61 @@ npm-debug.log*
 # local data
 *.sqlite
 pgdata/
+
+# ---------------------------------------------------------------------------
+# Local AI image-generation stack (ComfyUI + model weights) — never commit.
+# These stay on the developer machine; the app has no runtime dependency on them.
+# ---------------------------------------------------------------------------
+/ComfyUI/
+/ComfyUI-*/
+/ComfyUI_new/
+/comfy_env/
+/comfy_env_*/
+/comfy*.zip
+/infra/comfyui/
+/FLUX.1-dev-gguf/
+/flux-fp8/
+
+# Model weights, checkpoints, LoRAs, VAEs and CLIP encoders
+*.gguf
+*.safetensors
+*.ckpt
+*.pt
+*.pth
+*.onnx
+*.bin
+*.pkl
+
+# Hugging Face caches and model download directories
+.cache/huggingface/
+/huggingface/
+/models/
+
+# Python virtual environments and bytecode
+__pycache__/
+*.py[cod]
+/.venv/
+/venv/
+venv/
+.venv/
+
+# Local, one-off generation scripts and temporary outputs
+/Clean-Manifest.ps1
+/cleanup.ps1
+/curate-images.ps1
+/curate-restaurant.ps1
+/fetch-and-curate.ps1
+/strict-fetch.ps1
+/dl_deps.py
+/dl_q4.py
+/download_flux.py
+/fresh_install.py
+/install_comfy.py
+/run_comfyui.py
+/generate_bakoula.py
+/test_workflow.py
+/fetch-error.txt
+/fetch-output.txt
+/test-assets/
+/dev-assets/
+/infra/dev/generate-grocery-images.py

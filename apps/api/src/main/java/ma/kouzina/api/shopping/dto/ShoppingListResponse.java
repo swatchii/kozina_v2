@@ -29,6 +29,7 @@ public record ShoppingListResponse(
             BigDecimal requiredQty,
             BigDecimal pantryQty,
             BigDecimal purchaseQty,
+            BigDecimal leftoverQty,
             int packCount,
             String unit,
             Long productId,
@@ -37,6 +38,12 @@ public record ShoppingListResponse(
             Money unitPrice,
             Money total,
             boolean priced,
-            boolean purchased) {
+            boolean purchased,
+            boolean custom,
+            boolean removed,
+            List<MealRef> usedByMeals) {
+    }
+
+    public record MealRef(Long mealId, String slot, String recipeName) {
     }
 }

@@ -31,9 +31,39 @@ public class Meal {
     @Column(nullable = false, length = 10)
     private String slot;
 
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "recipe_id", nullable = false)
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "recipe_id")
     private Recipe recipe;
+
+    @Column(name = "meal_type", nullable = false, length = 20)
+    private String mealType = "RECIPE";
+
+    @Column(name = "dining_out_cost_centimes")
+    private Long diningOutCostCentimes;
+
+    @Column(name = "restaurant_external_id", length = 120)
+    private String restaurantExternalId;
+
+    @Column(name = "restaurant_name")
+    private String restaurantName;
+
+    @Column(name = "restaurant_cuisine", length = 120)
+    private String restaurantCuisine;
+
+    @Column(name = "restaurant_address", length = 500)
+    private String restaurantAddress;
+
+    @Column(name = "restaurant_lat")
+    private Double restaurantLat;
+
+    @Column(name = "restaurant_lon")
+    private Double restaurantLon;
+
+    @Column(name = "restaurant_url", length = 500)
+    private String restaurantUrl;
+
+    @Column(name = "restaurant_source", length = 40)
+    private String restaurantSource;
 
     @Column(nullable = false)
     private Integer servings;
@@ -114,4 +144,26 @@ public class Meal {
     public void setPosition(Integer position) {
         this.position = position;
     }
+
+    public String getMealType() { return mealType; }
+    public void setMealType(String mealType) { this.mealType = mealType; }
+    public Long getDiningOutCostCentimes() { return diningOutCostCentimes; }
+    public void setDiningOutCostCentimes(Long diningOutCostCentimes) { this.diningOutCostCentimes = diningOutCostCentimes; }
+    public String getRestaurantExternalId() { return restaurantExternalId; }
+    public void setRestaurantExternalId(String restaurantExternalId) { this.restaurantExternalId = restaurantExternalId; }
+    public String getRestaurantName() { return restaurantName; }
+    public void setRestaurantName(String restaurantName) { this.restaurantName = restaurantName; }
+    public String getRestaurantCuisine() { return restaurantCuisine; }
+    public void setRestaurantCuisine(String restaurantCuisine) { this.restaurantCuisine = restaurantCuisine; }
+    public String getRestaurantAddress() { return restaurantAddress; }
+    public void setRestaurantAddress(String restaurantAddress) { this.restaurantAddress = restaurantAddress; }
+    public Double getRestaurantLat() { return restaurantLat; }
+    public void setRestaurantLat(Double restaurantLat) { this.restaurantLat = restaurantLat; }
+    public Double getRestaurantLon() { return restaurantLon; }
+    public void setRestaurantLon(Double restaurantLon) { this.restaurantLon = restaurantLon; }
+    public String getRestaurantUrl() { return restaurantUrl; }
+    public void setRestaurantUrl(String restaurantUrl) { this.restaurantUrl = restaurantUrl; }
+    public String getRestaurantSource() { return restaurantSource; }
+    public void setRestaurantSource(String restaurantSource) { this.restaurantSource = restaurantSource; }
+    public boolean isDiningOut() { return "DINING_OUT".equals(mealType); }
 }

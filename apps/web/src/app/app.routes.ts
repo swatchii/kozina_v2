@@ -44,6 +44,11 @@ export const routes: Routes = [
         loadComponent: () => import('./pages/planner/planner.page').then((m) => m.PlannerPage),
       },
       {
+        path: 'groceries',
+        title: 'Courses — Kouzina',
+        loadComponent: () => import('./pages/groceries/groceries.page').then((m) => m.GroceriesPage),
+      },
+      {
         path: 'shopping',
         title: 'Liste de courses — Kouzina',
         loadComponent: () => import('./pages/shopping/shopping.page').then((m) => m.ShoppingPage),

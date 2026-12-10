@@ -6,6 +6,8 @@ import {
   Plan,
   PlanSummary,
   RecipeDetail,
+  RestaurantSearchResponse,
+  RestaurantSuggestion,
   ShoppingList,
 } from './plan.models';
 
@@ -61,5 +63,50 @@ export class PlanService {
       { purchased },
       { params: { locale } },
     );
+  }
+
+  updateShoppingItem(listId: number, itemId: number, body: { purchased?: boolean; purchaseQty?: number; removed?: boolean }, locale: string): Observable<ShoppingList> {
+    return this.http.patch<ShoppingList>(`${API}/shopping-lists/${listId}/items/${itemId}`, body, { params: { locale } });
+  }
+
+  addShoppingItem(listId: number, body: { name: string; quantity?: number; unit?: string; estimatedPriceCentimes?: number }, locale: string): Observable<ShoppingList> {
+    return this.http.post<ShoppingList>(`${API}/shopping-lists/${listId}/items`, body, { params: { locale } });
+  }
+
+  deleteShoppingItem(listId: number, itemId: number, locale: string): Observable<ShoppingList> {
+    return this.http.delete<ShoppingList>(`${API}/shopping-lists/${listId}/items/${itemId}`, { params: { locale } });
+  }
+
+  searchRestaurants(params: { lat: number; lon: number; radiusMeters?: number; q?: string; mealType?: string; cuisine?: string }): Observable<RestaurantSearchResponse> {
+    const q: any = { lat: params.lat, lon: params.lon };
+    if (params.radiusMeters) q.radiusMeters = params.radiusMeters;
+    if (params.q) q.q = params.q;
+    if (params.mealType) q.mealType = params.mealType;
+    if (params.cuisine) q.cuisine = params.cuisine;
+    return this.http.get<RestaurantSearchResponse>(`${API}/restaurants/search`, { params: q });
+  }
+
+  geocodeRestaurants(q: string): Observable<Array<{displayName:string;lat:number;lon:number;type?:string}>> {
+    return this.http.get<Array<{displayName:string;lat:number;lon:number;type?:string}>>(`${API}/restaurants/geocode`, { params: { q } });
+  }
+
+  favorites(): Observable<RestaurantSuggestion[]> {
+    return this.http.get<RestaurantSuggestion[]>(`${API}/restaurants/favorites`);
+  }
+
+  addFavorite(body: Partial<RestaurantSuggestion>): Observable<any> {
+    return this.http.post(`${API}/restaurants/favorites`, body);
+  }
+
+  removeFavorite(source: string, externalId: string): Observable<any> {
+    return this.http.delete(`${API}/restaurants/favorites`, { params: { source, externalId } });
+  }
+
+  setDiningOut(planId: number, mealId: number, body: any): Observable<Plan> {
+    return this.http.post<Plan>(`${API}/plans/${planId}/meals/${mealId}/dining-out`, body);
+  }
+
+  clearDiningOut(planId: number, mealId: number): Observable<Plan> {
+    return this.http.delete<Plan>(`${API}/plans/${planId}/meals/${mealId}/dining-out`);
   }
 }

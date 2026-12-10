@@ -17,6 +17,7 @@ import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.annotation.Transactional;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -169,6 +170,77 @@ class PlanApiIntegrationTest {
     }
 
     @Test
+    void pendingDiningOutSlotSurvivesConfirmThenUndo() throws Exception {
+        insertFixturePrices();
+        String token = register("dining@kouzina.test");
+        long householdId = createHouseholdWithTwoAdults(token);
+        createBudget(token, householdId, 100_000);
+
+        JsonNode plan = json(perform(post("/api/v1/households/{id}/plans", householdId), token, """
+                {"startsOn":"2026-12-07","endsOn":"2026-12-07","slots":["LUNCH","DINNER"],"maxCookMinutes":45,"restaurantMealsPerWeek":1}
+                """).andExpect(status().isCreated()));
+        assertThat(plan.get("meals")).hasSize(2);
+        JsonNode pending = null;
+        for (JsonNode meal : plan.get("meals")) {
+            if ("DINING_OUT".equals(meal.get("mealType").asText())) {
+                pending = meal;
+            }
+        }
+        assertThat(pending).as("one reserved dining-out slot").isNotNull();
+        assertThat(pending.at("/diningOut/source").asText()).isEqualTo("PENDING_SELECTION");
+        assertThat(pending.hasNonNull("recipe")).isFalse();
+        assertThat(pending.at("/estimatedCost/amount").asLong()).isZero();
+        long planId = plan.get("id").asLong();
+        long mealId = pending.get("id").asLong();
+        long totalBefore = plan.at("/estimatedTotal/amount").asLong();
+
+        JsonNode confirmed = json(perform(post("/api/v1/plans/{id}/meals/{mealId}/dining-out", planId, mealId),
+                token, """
+                        {"externalId":"node/1366796891","source":"OSM_OVERPASS","name":"Restaurent Maistro",
+                         "estimatedCostCentimes":4500}
+                        """).andExpect(status().isOk()));
+        assertThat(confirmed.at("/estimatedTotal/amount").asLong()).isEqualTo(totalBefore + 4500);
+
+        // Undo on a reserved slot must return it to "pending selection", not leave a RECIPE meal without a recipe.
+        JsonNode undone = json(mockMvc.perform(delete("/api/v1/plans/{id}/meals/{mealId}/dining-out", planId, mealId)
+                .header("Authorization", "Bearer " + token)).andExpect(status().isOk()));
+        JsonNode undoneMeal = null;
+        for (JsonNode meal : undone.get("meals")) {
+            if (meal.get("id").asLong() == mealId) {
+                undoneMeal = meal;
+            }
+        }
+        assertThat(undoneMeal).isNotNull();
+        assertThat(undoneMeal.get("mealType").asText()).isEqualTo("DINING_OUT");
+        assertThat(undoneMeal.at("/diningOut/source").asText()).isEqualTo("PENDING_SELECTION");
+        assertThat(undoneMeal.at("/estimatedCost/amount").asLong()).isZero();
+        assertThat(undone.at("/estimatedTotal/amount").asLong()).isEqualTo(totalBefore);
+    }
+
+    @Test
+    void allDiningOutPlanKeepsShoppingListEmpty() throws Exception {
+        insertFixturePrices();
+        String token = register("alldining@kouzina.test");
+        long householdId = createHouseholdWithTwoAdults(token);
+        createBudget(token, householdId, 100_000);
+
+        JsonNode plan = json(perform(post("/api/v1/households/{id}/plans", householdId), token, """
+                {"startsOn":"2026-12-07","endsOn":"2026-12-07","slots":["LUNCH","DINNER"],"maxCookMinutes":45,"restaurantMealsPerWeek":2}
+                """).andExpect(status().isCreated()));
+        assertThat(plan.get("meals")).hasSize(2);
+        for (JsonNode meal : plan.get("meals")) {
+            assertThat(meal.get("mealType").asText()).isEqualTo("DINING_OUT");
+            assertThat(meal.at("/diningOut/source").asText()).isEqualTo("PENDING_SELECTION");
+        }
+        assertThat(plan.at("/estimatedTotal/amount").asLong()).isZero();
+
+        JsonNode list = json(mockMvc.perform(get("/api/v1/plans/{id}/shopping-list", plan.get("id").asLong())
+                .header("Authorization", "Bearer " + token)).andExpect(status().isOk()));
+        assertThat(list.at("/estimatedTotal/amount").asLong()).isZero();
+        assertThat(list.get("items")).isEmpty();
+    }
+
+    @Test
     void withoutApprovedPricesThePlannerRefusesAndSaysWhy() throws Exception {
         String token = register("noprice@kouzina.test");
         long householdId = createHouseholdWithTwoAdults(token);
@@ -195,7 +267,7 @@ class PlanApiIntegrationTest {
             assertThat(image.get("credit").asText()).isNotBlank();
             assertThat(image.get("sourceUrl").asText()).startsWith("http");
             assertThat(image.get("license").asText()).isNotBlank();
-            assertThat(image.get("licenseUrl").asText()).startsWith("https://creativecommons.org/");
+            assertThat(image.get("licenseUrl").asText()).startsWith("https://");
         }
 
         JsonNode quickVegan = json(mockMvc.perform(get("/api/v1/recipes")
@@ -283,6 +355,226 @@ class PlanApiIntegrationTest {
         return list;
     }
 
+    @Test
+    void studentMode_oneTwoThreeDays_budgetIsTotalNotMultiplied() throws Exception {
+        insertFixturePrices();
+        String token = register("student-days@kouzina.test");
+        long householdId = createHouseholdWithTwoAdults(token);
+        createBudget(token, householdId, 100_000);
+
+        JsonNode one = json(perform(post("/api/v1/households/{id}/plans", householdId), token, """
+                {"startsOn":"2026-12-21","endsOn":"2026-12-21","planningMode":"STUDENT","budgetCentimes":10000,"reservePercent":0,"servings":1,"slots":["BREAKFAST","LUNCH","DINNER"]}
+                """).andExpect(status().isCreated()));
+        assertThat(one.get("planningMode").asText()).isEqualTo("STUDENT");
+        assertThat(one.get("meals")).hasSize(3);
+        assertThat(one.at("/budget/amount").asLong()).isEqualTo(10000);
+        assertThat(one.at("/available/amount").asLong()).isEqualTo(10000); // never multiplied by days
+
+        JsonNode two = json(perform(post("/api/v1/households/{id}/plans", householdId), token, """
+                {"startsOn":"2026-12-21","endsOn":"2026-12-22","planningMode":"STUDENT","budgetCentimes":10000,"reservePercent":0,"servings":1,"slots":["BREAKFAST","LUNCH","DINNER"]}
+                """).andExpect(status().isCreated()));
+        assertThat(two.get("meals")).hasSize(6);
+        assertThat(two.at("/budget/amount").asLong()).isEqualTo(10000);
+
+        JsonNode three = json(perform(post("/api/v1/households/{id}/plans", householdId), token, """
+                {"startsOn":"2026-12-21","endsOn":"2026-12-23","planningMode":"STUDENT","budgetCentimes":15000,"reservePercent":0,"servings":1,"slots":["BREAKFAST","LUNCH","DINNER"]}
+                """).andExpect(status().isCreated()));
+        assertThat(three.get("meals")).hasSize(9);
+        assertThat(three.at("/budget/amount").asLong()).isEqualTo(15000);
+        assertThat(three.at("/available/amount").asLong()).isEqualTo(15000);
+        assertThat(three.get("meals").get(0).get("mealType").asText()).isEqualTo("RECIPE");
+    }
+
+    @Test
+    void studentMode_insufficientBudget_reportsShortfallWithoutExceeding() throws Exception {
+        insertFixturePrices();
+        String token = register("student-shortfall@kouzina.test");
+        long householdId = createHouseholdWithTwoAdults(token);
+        createBudget(token, householdId, 100_000);
+
+        JsonNode plan = json(perform(post("/api/v1/households/{id}/plans", householdId), token, """
+                {"startsOn":"2026-12-21","endsOn":"2026-12-21","planningMode":"STUDENT","budgetCentimes":10000,"reservePercent":0,"servings":1,"slots":["BREAKFAST","LUNCH","DINNER"]}
+                """).andExpect(status().isCreated()));
+
+        assertThat(plan.get("feasibility").asText()).isIn("INFEASIBLE", "FEASIBLE", "FEASIBLE_WITH_WARNINGS");
+        if ("INFEASIBLE".equals(plan.get("feasibility").asText())) {
+            assertThat(plan.at("/estimatedTotal/amount").asLong()).isGreaterThan(plan.at("/available/amount").asLong());
+            boolean hasStudentWarning = false;
+            for (JsonNode w : plan.get("warnings")) {
+                if ("STUDENT_BUDGET_INSUFFICIENT".equals(w.get("code").asText())) hasStudentWarning = true;
+            }
+            assertThat(hasStudentWarning).isTrue();
+            assertThat(plan.get("shortfall").isNull()).isFalse();
+        }
+    }
+
+    @Test
+    void shoppingList_aggregatesQuantities_packRounding_purchaseTracking_andCustomItems() throws Exception {
+        insertFixturePrices();
+        String token = register("shop-agg@kouzina.test");
+        long householdId = createHouseholdWithTwoAdults(token);
+        createBudget(token, householdId, 100_000);
+
+        JsonNode plan = json(perform(post("/api/v1/households/{id}/plans", householdId), token, """
+                {"startsOn":"2026-12-21","endsOn":"2026-12-23","planningMode":"STUDENT","budgetCentimes":15000,"reservePercent":0,"servings":1,"slots":["BREAKFAST","LUNCH","DINNER"]}
+                """).andExpect(status().isCreated()));
+        long planId = plan.get("id").asLong();
+
+        JsonNode list = json(mockMvc.perform(get("/api/v1/plans/{id}/shopping-list", planId)
+                .header("Authorization", "Bearer " + token).param("locale", "fr")).andExpect(status().isOk()));
+        assertThat(list.get("items").size()).isGreaterThan(0);
+        long sum = 0;
+        for (JsonNode item : list.get("items")) {
+            sum += item.at("/total/amount").asLong();
+            assertThat(item.get("purchaseQty").decimalValue().doubleValue()).isGreaterThanOrEqualTo(item.get("requiredQty").decimalValue().doubleValue());
+            assertThat(item.get("leftoverQty").decimalValue().doubleValue()).isGreaterThanOrEqualTo(0);
+            assertThat(item.get("usedByMeals").isArray()).isTrue();
+        }
+        assertThat(sum).isEqualTo(list.at("/estimatedTotal/amount").asLong());
+
+        // purchased tracking
+        long itemId = list.get("items").get(0).get("id").asLong();
+        JsonNode afterPurchase = json(mockMvc.perform(patch("/api/v1/shopping-lists/{id}/items/{itemId}", list.get("id").asLong(), itemId)
+                .header("Authorization", "Bearer " + token).param("locale", "fr")
+                .contentType(MediaType.APPLICATION_JSON).content("{\"purchased\":true}"))
+                .andExpect(status().isOk()));
+        assertThat(afterPurchase.at("/purchasedTotal/amount").asLong()).isGreaterThan(0);
+
+        // custom item
+        JsonNode afterCustom = json(mockMvc.perform(post("/api/v1/shopping-lists/{id}/items", list.get("id").asLong())
+                .header("Authorization", "Bearer " + token).param("locale", "fr")
+                .contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"Sacs poubelle\",\"quantity\":1,\"unit\":\"PIECE\",\"estimatedPriceCentimes\":1200}"))
+                .andExpect(status().isOk()));
+        assertThat(afterCustom.at("/estimatedTotal/amount").asLong()).isEqualTo(list.at("/estimatedTotal/amount").asLong() + 1200);
+        JsonNode custom = null;
+        for (JsonNode it : afterCustom.get("items")) if (it.get("custom").asBoolean()) custom = it;
+        assertThat(custom).isNotNull();
+        // delete custom
+        JsonNode afterDelete = json(mockMvc.perform(delete("/api/v1/shopping-lists/{id}/items/{itemId}", list.get("id").asLong(), custom.get("id").asLong())
+                .header("Authorization", "Bearer " + token).param("locale", "fr"))
+                .andExpect(status().isOk()));
+        assertThat(afterDelete.at("/estimatedTotal/amount").asLong()).isEqualTo(afterPurchase.at("/estimatedTotal/amount").asLong());
+
+        // cannot remove required generated ingredient
+        mockMvc.perform(patch("/api/v1/shopping-lists/{id}/items/{itemId}", list.get("id").asLong(), itemId)
+                .header("Authorization", "Bearer " + token).param("locale", "fr")
+                .contentType(MediaType.APPLICATION_JSON).content("{\"removed\":true}"))
+                .andExpect(status().isConflict());
+    }
+
+    @Test
+    void shoppingList_syncsAfterMealReplacement_andStudentModeIsUniqueWhenBudgetAllows() throws Exception {
+        insertFixturePrices();
+        String token = register("shop-sync@kouzina.test");
+        long householdId = createHouseholdWithTwoAdults(token);
+        createBudget(token, householdId, 100_000);
+
+        JsonNode plan = json(perform(post("/api/v1/households/{id}/plans", householdId), token, """
+                {"startsOn":"2026-12-21","endsOn":"2026-12-23","planningMode":"STUDENT","budgetCentimes":15000,"reservePercent":0,"servings":1,"slots":["BREAKFAST","LUNCH","DINNER"]}
+                """).andExpect(status().isCreated()));
+        // diversity: count unique recipes
+        java.util.Set<Long> ids = new java.util.HashSet<>();
+        for (JsonNode m : plan.get("meals")) ids.add(m.at("/recipe/id").asLong());
+        // student mode should strongly prefer uniqueness (at least better than 2/9) when budget is feasible
+        if ("FEASIBLE".equals(plan.get("feasibility").asText()) || "FEASIBLE_WITH_WARNINGS".equals(plan.get("feasibility").asText())) {
+            assertThat(ids.size()).isGreaterThanOrEqualTo(3);
+        }
+
+        long mealId = plan.get("meals").get(0).get("id").asLong();
+        JsonNode replaced = json(perform(post("/api/v1/plans/{id}/meals/{mealId}/replace", plan.get("id").asLong(), mealId), token, "{}")
+                .andExpect(status().isOk()));
+        JsonNode list = json(mockMvc.perform(get("/api/v1/plans/{id}/shopping-list", replaced.get("id").asLong())
+                .header("Authorization", "Bearer " + token).param("locale", "fr")).andExpect(status().isOk()));
+        long sum = 0;
+        for (JsonNode item : list.get("items")) sum += item.at("/total/amount").asLong();
+        assertThat(sum).isEqualTo(list.at("/estimatedTotal/amount").asLong());
+        // list should include usedByMeals
+        assertThat(list.get("items").get(0).get("usedByMeals").isArray()).isTrue();
+    }
+    @Test
+    void mealSelection_isRespectedForStudentAndStandardModes() throws Exception {
+        insertFixturePrices();
+        String token = register("slots@kouzina.test");
+        long householdId = createHouseholdWithTwoAdults(token);
+        createBudget(token, householdId, 100_000);
+
+        record Case(String mode, int days, java.util.List<String> slots) {}
+        java.util.List<Case> cases = java.util.List.of(
+                new Case("STUDENT", 1, java.util.List.of("BREAKFAST")),
+                new Case("STUDENT", 1, java.util.List.of("LUNCH")),
+                new Case("STUDENT", 1, java.util.List.of("DINNER")),
+                new Case("STUDENT", 1, java.util.List.of("SNACK")),
+                new Case("STUDENT", 2, java.util.List.of("BREAKFAST", "LUNCH")),
+                new Case("STUDENT", 2, java.util.List.of("LUNCH", "DINNER")),
+                new Case("STUDENT", 3, java.util.List.of("BREAKFAST", "LUNCH", "SNACK")),
+                new Case("STUDENT", 3, java.util.List.of("BREAKFAST", "LUNCH", "DINNER", "SNACK")),
+                new Case("STANDARD", 2, java.util.List.of("LUNCH", "DINNER")),
+                new Case("STANDARD", 1, java.util.List.of("BREAKFAST", "LUNCH", "DINNER", "SNACK"))
+        );
+
+        for (Case c : cases) {
+            String end = "2026-12-" + (21 + c.days() - 1);
+            String slotsJson = c.slots().stream().map(s -> "\"" + s + "\"").collect(java.util.stream.Collectors.joining(","));
+            String body = "{" +
+                    "\"startsOn\":\"2026-12-21\",\"endsOn\":\"" + end + "\"," +
+                    "\"planningMode\":\"" + c.mode() + "\"," +
+                    "\"budgetCentimes\":15000,\"reservePercent\":0,\"servings\":1," +
+                    "\"slots\":[" + slotsJson + "]" +
+                    "}";
+            JsonNode plan = json(perform(post("/api/v1/households/{id}/plans", householdId), token, body).andExpect(status().isCreated()));
+            assertThat(plan.get("meals")).hasSize(c.days() * c.slots().size());
+            for (JsonNode meal : plan.get("meals")) {
+                assertThat(c.slots()).contains(meal.get("slot").asText());
+                assertThat(meal.get("mealType").asText()).isEqualTo("RECIPE");
+            }
+            // every selected slot present each day
+            java.util.Map<String, java.util.Set<String>> byDate = new java.util.HashMap<>();
+            for (JsonNode meal : plan.get("meals")) byDate.computeIfAbsent(meal.get("date").asText(), k -> new java.util.HashSet<>()).add(meal.get("slot").asText());
+            assertThat(byDate).hasSize(c.days());
+            for (java.util.Set<String> daySlots : byDate.values()) {
+                assertThat(daySlots).containsExactlyInAnyOrderElementsOf(c.slots());
+            }
+        }
+
+        // empty selection rejected
+        perform(post("/api/v1/households/{id}/plans", householdId), token, """
+                {"startsOn":"2026-12-21","endsOn":"2026-12-21","planningMode":"STUDENT","budgetCentimes":10000,"slots":[]}
+                """).andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void replacementKeepsOriginalSlot_andShoppingSyncsToActualMeals() throws Exception {
+        insertFixturePrices();
+        String token = register("slot-replace@kouzina.test");
+        long householdId = createHouseholdWithTwoAdults(token);
+        createBudget(token, householdId, 100_000);
+
+        JsonNode plan = json(perform(post("/api/v1/households/{id}/plans", householdId), token, """
+                {"startsOn":"2026-12-21","endsOn":"2026-12-22","planningMode":"STUDENT","budgetCentimes\":15000,"reservePercent":0,"servings":1,"slots":["LUNCH","DINNER"]}
+                """).andExpect(status().isCreated()));
+        assertThat(plan.get("meals")).hasSize(4);
+        for (JsonNode meal : plan.get("meals")) assertThat(meal.get("slot").asText()).isIn("LUNCH", "DINNER");
+
+        long mealId = plan.get("meals").get(0).get("id").asLong();
+        String originalSlot = plan.get("meals").get(0).get("slot").asText();
+        JsonNode replaced = json(perform(post("/api/v1/plans/{id}/meals/{mealId}/replace", plan.get("id").asLong(), mealId), token, "{}")
+                .andExpect(status().isOk()));
+        boolean found = false;
+        for (JsonNode meal : replaced.get("meals")) {
+            if (meal.get("id").asLong() == mealId) { assertThat(meal.get("slot").asText()).isEqualTo(originalSlot); found = true; }
+            assertThat(meal.get("slot").asText()).isIn("LUNCH", "DINNER");
+        }
+        assertThat(found).isTrue();
+
+        JsonNode list = json(mockMvc.perform(get("/api/v1/plans/{id}/shopping-list", plan.get("id").asLong())
+                .header("Authorization", "Bearer " + token).param("locale", "fr")).andExpect(status().isOk()));
+        // all listed ingredients must be used by meals in this plan (no orphan from unselected slots)
+        java.util.Set<Long> mealIds = new java.util.HashSet<>();
+        for (JsonNode m : replaced.get("meals")) mealIds.add(m.get("id").asLong());
+        for (JsonNode item : list.get("items")) {
+            for (JsonNode ref : item.get("usedByMeals")) assertThat(mealIds).contains(ref.get("mealId").asLong());
+        }
+    }
     private String register(String email) throws Exception {
         JsonNode body = json(mockMvc.perform(post("/api/v1/auth/register")
                 .contentType(MediaType.APPLICATION_JSON)

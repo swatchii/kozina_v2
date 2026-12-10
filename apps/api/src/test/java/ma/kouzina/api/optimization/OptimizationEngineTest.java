@@ -2,10 +2,14 @@ package ma.kouzina.api.optimization;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
 
 import ma.kouzina.api.optimization.EngineModels.Catalog;
 import ma.kouzina.api.optimization.EngineModels.Feasibility;
@@ -323,5 +327,145 @@ class OptimizationEngineTest {
     private static PriceOption option(long productId, long ingredientId, String packSize, long price, long storeId) {
         return new PriceOption(productId, ingredientId, storeId, new BigDecimal(packSize), price,
                 LocalDate.of(2026, 12, 1));
+    }
+
+    // --- diversity (weekly variety) -------------------------------------------------------------
+
+    private static Catalog diverseCatalog() {
+        Map<Long, RecipeCandidate> recipes = new LinkedHashMap<>();
+        // 8 breakfasts, 8 lunches, 8 dinners (all unique, varied proteins/cuisines)
+        addDiv(recipes, 200, "b-msemen", "BREAKFAST", "MOROCCAN", "b-msemen", EngineModels.ProteinGroup.NONE, 0, 10, Map.of(10L, 80));
+        addDiv(recipes, 201, "b-omelette", "BREAKFAST", "MOROCCAN", "b-omelette", EngineModels.ProteinGroup.EGG, 60, 10, Map.of(4L, 120, 5L, 50));
+        addDiv(recipes, 202, "b-harcha", "BREAKFAST", "MOROCCAN", "b-harcha", EngineModels.ProteinGroup.NONE, 0, 15, Map.of(10L, 90));
+        addDiv(recipes, 203, "b-yaourt-fruit", "BREAKFAST", "INTERNATIONAL", "b-yaourt-fruit", EngineModels.ProteinGroup.DAIRY, 0, 5, Map.of(11L, 150));
+        addDiv(recipes, 204, "b-baghrir", "BREAKFAST", "MOROCCAN", "b-baghrir", EngineModels.ProteinGroup.NONE, 0, 20, Map.of(10L, 100));
+        addDiv(recipes, 205, "b-shakshuka", "BREAKFAST", "MEDITERRANEAN", "b-shakshuka", EngineModels.ProteinGroup.EGG, 120, 15, Map.of(4L, 100, 5L, 120));
+        addDiv(recipes, 206, "b-porridge", "BREAKFAST", "INTERNATIONAL", "b-porridge", EngineModels.ProteinGroup.NONE, 0, 10, Map.of(10L, 70));
+        addDiv(recipes, 207, "b-salade-fruit", "BREAKFAST", "INTERNATIONAL", "b-salade-fruit", EngineModels.ProteinGroup.NONE, 80, 5, Map.of(11L, 120));
+
+        addDiv(recipes, 300, "l-tajine-poulet", "LUNCH", "MOROCCAN", "l-tajine-poulet", EngineModels.ProteinGroup.POULTRY, 180, 40, Map.of(2L, 120, 5L, 120, 6L, 10));
+        addDiv(recipes, 301, "l-couscous-legumes", "LUNCH", "MOROCCAN", "l-couscous-legumes", EngineModels.ProteinGroup.LEGUME, 200, 45, Map.of(1L, 100, 5L, 150));
+        addDiv(recipes, 302, "l-poisson-grille", "LUNCH", "MEDITERRANEAN", "l-poisson-grille", EngineModels.ProteinGroup.FISH, 120, 30, Map.of(3L, 150, 5L, 100));
+        addDiv(recipes, 303, "l-kefta-boeuf", "LUNCH", "MOROCCAN", "l-kefta-boeuf", EngineModels.ProteinGroup.RED_MEAT, 100, 35, Map.of(12L, 130, 5L, 100));
+        addDiv(recipes, 304, "l-lentilles", "LUNCH", "MOROCCAN", "l-lentilles", EngineModels.ProteinGroup.LEGUME, 160, 30, Map.of(1L, 120, 5L, 80));
+        addDiv(recipes, 305, "l-pates-legumes", "LUNCH", "ITALIAN", "l-pates-legumes", EngineModels.ProteinGroup.NONE, 180, 25, Map.of(13L, 120, 5L, 120));
+        addDiv(recipes, 306, "l-riz-poulet", "LUNCH", "INTERNATIONAL", "l-riz-poulet", EngineModels.ProteinGroup.POULTRY, 120, 35, Map.of(2L, 120, 10L, 100));
+        addDiv(recipes, 307, "l-tajine-poisson", "LUNCH", "MOROCCAN", "l-tajine-poisson", EngineModels.ProteinGroup.FISH, 160, 40, Map.of(3L, 140, 5L, 120));
+
+        addDiv(recipes, 400, "d-soupe-legumes", "DINNER", "MOROCCAN", "d-soupe-legumes", EngineModels.ProteinGroup.LEGUME, 200, 25, Map.of(1L, 80, 5L, 150));
+        addDiv(recipes, 401, "d-salade-marocaine", "DINNER", "MOROCCAN", "d-salade-marocaine", EngineModels.ProteinGroup.NONE, 180, 10, Map.of(5L, 180));
+        addDiv(recipes, 402, "d-omelette-legumes", "DINNER", "MOROCCAN", "d-omelette-legumes", EngineModels.ProteinGroup.EGG, 150, 15, Map.of(4L, 100, 5L, 120));
+        addDiv(recipes, 403, "d-poulet-grille", "DINNER", "INTERNATIONAL", "d-poulet-grille", EngineModels.ProteinGroup.POULTRY, 120, 30, Map.of(2L, 150, 5L, 100));
+        addDiv(recipes, 404, "d-harira", "DINNER", "MOROCCAN", "d-harira", EngineModels.ProteinGroup.LEGUME, 160, 35, Map.of(1L, 100, 5L, 100));
+        addDiv(recipes, 405, "d-poisson-legumes", "DINNER", "MEDITERRANEAN", "d-poisson-legumes", EngineModels.ProteinGroup.FISH, 160, 30, Map.of(3L, 140, 5L, 120));
+        addDiv(recipes, 406, "d-riz-legumes", "DINNER", "INTERNATIONAL", "d-riz-legumes", EngineModels.ProteinGroup.NONE, 170, 20, Map.of(10L, 100, 5L, 120));
+        addDiv(recipes, 407, "d-tajine-legumes", "DINNER", "MOROCCAN", "d-tajine-legumes", EngineModels.ProteinGroup.LEGUME, 200, 35, Map.of(1L, 80, 5L, 180));
+
+        Map<Long, List<PriceOption>> options = new TreeMap<>();
+        options.put(1L, List.of(option(101, 1L, "1000", 1200L)));
+        options.put(2L, List.of(option(102, 2L, "1000", 3500L)));
+        options.put(3L, List.of(option(103, 3L, "1000", 4000L)));
+        options.put(4L, List.of(option(104, 4L, "1000", 1500L)));
+        options.put(5L, List.of(option(105, 5L, "1000", 800L)));
+        options.put(6L, List.of(option(106, 6L, "1000", 2000L)));
+        options.put(10L, List.of(option(110, 10L, "1000", 700L)));
+        options.put(11L, List.of(option(111, 11L, "1000", 1000L)));
+        options.put(12L, List.of(option(112, 12L, "1000", 5000L)));
+        options.put(13L, List.of(option(113, 13L, "1000", 900L)));
+        Map<Long, String> codes = new HashMap<>();
+        for (long i : List.of(1L,2L,3L,4L,5L,6L,10L,11L,12L,13L)) codes.put(i, "ing"+i);
+        return new Catalog(recipes, options, codes, Map.of());
+    }
+
+    private static void addDiv(Map<Long, RecipeCandidate> recipes, long id, String name, String slot, String cuisine,
+            String slug, EngineModels.ProteinGroup protein, int veg, int minutes, Map<Long, Integer> ings) {
+        Map<Long, BigDecimal> perServing = new TreeMap<>();
+        ings.forEach((k, v) -> perServing.put(k, BigDecimal.valueOf(v)));
+        recipes.put(id, new RecipeCandidate(id, name, minutes, Set.of(slot), Set.of(), perServing, protein, veg, cuisine, slug));
+    }
+
+    private static PlanRequest diverseRequest(long budgetCentimes, long seed) {
+        return new PlanRequest(budgetCentimes, new BigDecimal("10"), LocalDate.of(2026, 12, 7),
+                LocalDate.of(2026, 12, 13), List.of("BREAKFAST", "LUNCH", "DINNER"), 2, 60, Set.of(), Set.of(),
+                Map.of(), seed, false);
+    }
+
+    @Test
+    void weekPlan_usesUniqueRecipesWhenInventoryAllows() {
+        PlanResult plan = new OptimizationEngine(diverseCatalog(), diverseRequest(200_000, 1L), List.of()).generate(List.of());
+        assertThat(plan.meals()).hasSize(21);
+        assertThat(plan.meals().stream().map(MealAssignment::recipeId).distinct().count()).isEqualTo(21);
+    }
+
+    @Test
+    void weekPlan_avoidsConsecutiveSameRecipePerSlot() {
+        PlanResult plan = new OptimizationEngine(diverseCatalog(), diverseRequest(200_000, 2L), List.of()).generate(List.of());
+        Map<String, Long> prev = new HashMap<>();
+        for (MealAssignment m : plan.meals()) {
+            Long last = prev.put(m.slot(), m.recipeId());
+            if (last != null) {
+                assertThat(m.recipeId()).as("slot %s on %s", m.slot(), m.date()).isNotEqualTo(last);
+            }
+            // reset per-slot streak by checking previous day only
+        }
+        // stricter: no same recipe on consecutive day for same slot
+        Map<String, Long> byDaySlot = new HashMap<>();
+        for (MealAssignment m : plan.meals()) byDaySlot.put(m.date() + "|" + m.slot(), m.recipeId());
+        for (MealAssignment m : plan.meals()) {
+            Long y = byDaySlot.get(m.date().minusDays(1) + "|" + m.slot());
+            if (y != null) assertThat(m.recipeId()).isNotEqualTo(y);
+        }
+    }
+
+    @Test
+    void weekPlan_respectsBudget() {
+        PlanRequest req = diverseRequest(15_000, 3L); // tight but feasible
+        PlanResult plan = new OptimizationEngine(diverseCatalog(), req, List.of()).generate(List.of());
+        assertThat(plan.estimatedTotalCentimes()).isLessThanOrEqualTo(plan.availableCentimes());
+    }
+
+    @Test
+    void differentSeedsProduceDifferentPlans() {
+        Catalog catalog = diverseCatalog();
+        List<List<Long>> plans = new ArrayList<>();
+        for (long seed : List.of(1L, 2L, 3L, 4L, 5L, 99L)) {
+            PlanResult p = new OptimizationEngine(catalog, diverseRequest(200_000, seed), List.of()).generate(List.of());
+            plans.add(p.meals().stream().map(MealAssignment::recipeId).toList());
+        }
+        // At least some variation across seeds (tie-breaker is seed-dependent)
+        long distinct = plans.stream().distinct().count();
+        assertThat(distinct).isGreaterThan(1);
+    }
+
+    @Test
+    void replacementPrefersDifferentRecipeAndNoDuplicate() {
+        Catalog catalog = diverseCatalog();
+        OptimizationEngine engine = new OptimizationEngine(catalog, diverseRequest(200_000, 5L), List.of());
+        PlanResult plan = engine.generate(List.of());
+        int idx = 1; // lunch day 1
+        long before = plan.meals().get(idx).recipeId();
+        PlanResult replaced = engine.replaceBest(plan.meals(), idx);
+        long after = replaced.meals().get(idx).recipeId();
+        assertThat(after).isNotEqualTo(before);
+        // no duplicates in whole plan
+        assertThat(replaced.meals().stream().map(MealAssignment::recipeId).distinct().count())
+                .isEqualTo(replaced.meals().size());
+    }
+
+    @Test
+    void insufficientInventoryEmitsVarietyWarning() {
+        // only 1 breakfast recipe for 7 days => repeats unavoidable
+        Map<Long, RecipeCandidate> recipes = new LinkedHashMap<>();
+        addDiv(recipes, 200, "b-only", "BREAKFAST", "MOROCCAN", "b-only", EngineModels.ProteinGroup.NONE, 0, 10, Map.of(10L, 80));
+        for (int i=0;i<7;i++) addDiv(recipes, 300+i, "l-"+i, "LUNCH", "MOROCCAN", "l-"+i, EngineModels.ProteinGroup.LEGUME, 150, 20, Map.of(1L, 100));
+        for (int i=0;i<7;i++) addDiv(recipes, 400+i, "d-"+i, "DINNER", "MOROCCAN", "d-"+i, EngineModels.ProteinGroup.EGG, 100, 15, Map.of(4L, 100));
+        Map<Long, List<PriceOption>> options = new TreeMap<>();
+        options.put(1L, List.of(option(101, 1L, "1000", 1200L)));
+        options.put(4L, List.of(option(104, 4L, "1000", 1500L)));
+        options.put(10L, List.of(option(110, 10L, "1000", 700L)));
+        Catalog catalog = new Catalog(recipes, options, Map.of(1L,"l",4L,"e",10L,"f"), Map.of());
+        PlanResult plan = new OptimizationEngine(catalog, diverseRequest(200_000, 1L), List.of()).generate(List.of());
+        assertThat(plan.warnings().stream().anyMatch(w -> "VARIETY_RELAXED".equals(w.code()))).isTrue();
+        assertThat(plan.meals()).hasSize(21);
     }
 }

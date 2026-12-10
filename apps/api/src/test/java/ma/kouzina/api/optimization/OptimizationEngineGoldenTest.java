@@ -23,7 +23,7 @@ import org.junit.jupiter.api.Test;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Golden-file determinism (docs/BUDGET-ENGINE.md §6): the planner output for a fixed catalog is snapshotted line by
+ * Golden-file determinism (docs/BUDGET-ENGINE.md Â§6): the planner output for a fixed catalog is snapshotted line by
  * line. Any change to the objective, tie-breaks or serialization must be intentional and update this file.
  *
  * <p>Regenerate with {@code ./mvnw -Dtest=OptimizationEngineGoldenTest -DwriteGolden=true test}, then review the diff.</p>
@@ -124,3 +124,5 @@ class OptimizationEngineGoldenTest {
         return out.toString();
     }
 }
+
+

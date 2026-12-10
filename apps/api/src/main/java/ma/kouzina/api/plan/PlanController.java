@@ -13,6 +13,7 @@ import ma.kouzina.api.security.AuthenticatedUser;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -35,7 +36,7 @@ public class PlanController {
     public ResponseEntity<PlanResponse> generate(@AuthenticationPrincipal AuthenticatedUser principal,
             @PathVariable Long id, @Valid @RequestBody(required = false) GeneratePlanRequest request) {
         GeneratePlanRequest body = request == null
-                ? new GeneratePlanRequest(null, null, null, null, null, null, null, null, null)
+                ? new GeneratePlanRequest(null, null, null, null, null, null, null, null, null, null, null, null, null)
                 : request;
         return ResponseEntity.status(HttpStatus.CREATED).body(planner.generate(id, principal.id(), body));
     }
@@ -71,6 +72,18 @@ public class PlanController {
     public PlanResponse lock(@AuthenticationPrincipal AuthenticatedUser principal, @PathVariable Long id,
             @PathVariable Long mealId, @Valid @RequestBody LockMealRequest request) {
         return planner.lockMeal(id, mealId, principal.id(), request.locked());
+    }
+
+    @PostMapping("/plans/{id}/meals/{mealId}/dining-out")
+    public PlanResponse diningOut(@AuthenticationPrincipal AuthenticatedUser principal, @PathVariable Long id,
+            @PathVariable Long mealId, @RequestBody ma.kouzina.api.plan.dto.DiningOutRequest request) {
+        return planner.setDiningOut(id, mealId, principal.id(), request);
+    }
+
+    @DeleteMapping("/plans/{id}/meals/{mealId}/dining-out")
+    public PlanResponse undoDiningOut(@AuthenticationPrincipal AuthenticatedUser principal, @PathVariable Long id,
+            @PathVariable Long mealId) {
+        return planner.clearDiningOut(id, mealId, principal.id());
     }
 
     @PatchMapping("/plans/{id}/meals/{mealId}")
