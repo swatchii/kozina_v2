@@ -1,6 +1,10 @@
 package ma.kouzina.api.config;
 
 import java.util.List;
+import java.time.Clock;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.springframework.beans.factory.annotation.Value;
+import ma.kouzina.api.security.RequestRateLimitFilter;
 
 import ma.kouzina.api.security.JwtAuthenticationFilter;
 import ma.kouzina.api.security.RestAccessDeniedHandler;
@@ -28,6 +32,7 @@ public class SecurityConfig {
     @Bean
     SecurityFilterChain securityFilterChain(HttpSecurity http,
             JwtAuthenticationFilter jwtAuthenticationFilter,
+            Clock clock, ObjectMapper json, @Value("${app.security.rate-limit-enabled:true}") boolean rateLimitEnabled,
             RestAuthenticationEntryPoint authenticationEntryPoint,
             RestAccessDeniedHandler accessDeniedHandler) throws Exception {
         http
@@ -53,7 +58,8 @@ public class SecurityConfig {
                         .requestMatchers("/error").permitAll()
                         .requestMatchers("/api/v1/admin/**").hasRole("ADMIN")
                         .anyRequest().authenticated())
-                .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
+                .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class)
+                .addFilterAfter(new RequestRateLimitFilter(clock, json, rateLimitEnabled), JwtAuthenticationFilter.class);
         return http.build();
     }
 

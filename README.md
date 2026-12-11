@@ -1,10 +1,14 @@
 # Kouzina — AI grocery budget & meal planner (Morocco)
 
-Production-oriented rebuild: **Angular 22** frontend, **Spring Boot (Java 21)** API, **PostgreSQL + Flyway**, JWT auth, deterministic budget engine, and an LLM layer that can never invent prices.
+Production-oriented rebuild: **Angular 22** frontend, **Spring Boot 4.1.3 (Java 21)** API, **PostgreSQL + Flyway**, JWT auth, deterministic budget engine, and a planned LLM layer that can never invent prices.
 
 The product answers one question honestly:
 
 > "I have X dirhams and Y days for Z people — what do I buy, what do I cook, and does it actually fit?"
+
+Free barcode lookup now adds separately attributed product nutrition and recent Moroccan MAD price observations from Open Food Facts and Open Prices, without paid accounts or API keys. Open Catalogue or follow the link from Groceries. See [Free food data](docs/FREE-FOOD-DATA.md) for limits, licensing, source labels and configuration.
+
+For the complete contribution compared with `main`, including behavior changes, migrations, local validation and production requirements, read the [change and release guide](docs/CHANGE-SUMMARY.md).
 
 ## Status
 
@@ -16,8 +20,8 @@ The product answers one question honestly:
 | 3 | Meal planning: recipes, plans, grocery list | ✅ implemented |
 | 4 | Budget intelligence: optimizer, substitutions, waste, single store, shortfall | ✅ implemented |
 | 5 | AI integration: structured proposals + validation + fallback | planned |
-| 6 | UI & analytics: dashboard, shopping mode, i18n/RTL | planned |
-| 7 | Testing, security, deployment | planned |
+| 6 | UI & analytics: dashboard, shopping mode, i18n/RTL | responsive PWA and purchase flows implemented; advanced analytics pending |
+| 7 | Testing, security, deployment | local Docker validation and CI implemented; production release pending |
 
 Phase 1 ships registration, login, rotating refresh tokens, logout, household bootstrap with member listing, user profile and planning preferences, a responsive shell, and full French / Arabic (RTL) / English UI plumbing.
 
@@ -25,9 +29,11 @@ Phase 2 ships the catalog foundations: ingredients with translations / allergens
 
 Phase 3 ships 59 seed recipes (Moroccan classics + international), a deterministic planner (cost-minimizing, constraint-safe, reports shortfalls instead of hiding them), plan editing (replace / lock / servings / regenerate) and a consolidated, pack-rounded shopping list that always matches the plan total. Every recipe carries a real, openly licensed photo vendored with the app and shown with its attribution (see [RECIPE-PHOTOS.md](docs/RECIPE-PHOTOS.md)). **The catalog ships without prices on purpose:** plans can only be generated once real prices have been reported and approved; until then the API explains which ingredients are missing a price. See [ROADMAP.md](docs/ROADMAP.md#phase-3--recipes-plans-grocery-list) for what is deferred.
 
-Phase 4 adds budget intelligence on top of the planner: diet-safe, strictly cheaper ingredient substitutions (always surfaced), a waste metric and Moroccan seasonal preference, single-store shopping with an explicit fallback, and structured shortfall options (increase budget, remove N meals of a slot, swap X→Y) computed from real basket deltas. The engine is pure Java, property-tested for invariants I1–I7, golden-file tested and stays under the 300 ms budget for 7×3 meals over 200 recipes. See [BUDGET-ENGINE.md](docs/BUDGET-ENGINE.md).
+Phase 4 adds budget intelligence on top of the planner: diet-safe, strictly cheaper ingredient substitutions (always surfaced), a waste metric and Moroccan seasonal preference, single-store shopping with an explicit fallback, and structured shortfall options (increase budget, remove N meals of a slot, swap X→Y) computed from real basket deltas. The engine is pure Java, property-tested for invariants I1–I7 and golden-file tested, with an unchanged warm-JVM 300 ms gate for 7×3 meals over 200 recipes. Local timing is sensitive to concurrent load; see the [validation record](docs/CHANGE-SUMMARY.md#validation) and [engine design](docs/BUDGET-ENGINE.md).
 
 ## Repository layout
+
+The responsive web app is also installable as a PWA on desktop, Android and iPhone. The community kitchen adds recipe challenges with ingredients, instructions, optional video links, ratings and actual cooking-cost reports. Community costs remain separate from verified planner prices. See [Community and mobile web](docs/COMMUNITY.md) for architecture, security boundaries and local verification.
 
 ```
 apps/
@@ -47,6 +53,7 @@ docs/       architecture, database, API, budget engine, AI strategy, roadmap
 - [Recipe photos and attribution](docs/RECIPE-PHOTOS.md)
 - [AI strategy](docs/AI-STRATEGY.md)
 - [Roadmap](docs/ROADMAP.md)
+- [Community challenges, PWA and security verification](docs/COMMUNITY.md)
 
 ## Quick start with Docker
 
@@ -153,3 +160,9 @@ Errors use a stable envelope: `{ code, message, details[], traceId, timestamp }`
 3. **Deterministic fallback.** If the LLM is unavailable, the planner still produces a valid, budget-feasible plan.
 4. **Fail closed.** Ambiguous input or unparseable AI output is rejected with an explicit error, not guessed.
 5. **Localized by design.** Country, currency, units and language are configuration, not hardcoded assumptions.
+
+## Meal comparison and local sandbox ordering
+
+Groceries now follow a selected meal plan's portions, pantry and pack sizes. Record actual purchases in the shopping list or dining-out slots to update household spending; estimated prices and sandbox payments do not count as money spent. See [actual spending and linked groceries](docs/SPENDING-AND-GROCERIES.md).
+
+Open [Choose a meal](http://localhost:4200/app/meals) after signing in to the local Docker app. Enter a meal budget, portions, cooking/ready-time limits and dietary requirements, then compare home cooking, ingredient delivery and nearby prepared meals. Casablanca merchants and checkout are **explicitly labeled synthetic test data**. No money moves and no merchant order is sent. See [decision model, architecture and live integration requirements](docs/MEAL-DECISIONS.md).

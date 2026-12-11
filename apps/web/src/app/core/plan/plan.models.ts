@@ -182,6 +182,9 @@ export interface RecipeDetail {
 }
 
 export interface ShoppingItem {
+  actualTotal: Money;
+  purchasedQty: number;
+  outstandingQty: number;
   id: number;
   ingredientId: number | null;
   code: string;
@@ -206,6 +209,7 @@ export interface ShoppingItem {
 }
 
 export interface ShoppingList {
+  purchases: import('../spending/spending.service').Receipt[];
   id: number;
   planId: number;
   status: string;

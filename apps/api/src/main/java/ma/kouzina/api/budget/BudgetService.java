@@ -26,13 +26,15 @@ public class BudgetService {
     private final BudgetRepository budgets;
     private final HouseholdRepository households;
     private final HouseholdMemberRepository members;
+    private final ma.kouzina.api.spending.SpendingRepository spending;
 
     public BudgetService(BudgetRepository budgets,
             HouseholdRepository households,
-            HouseholdMemberRepository members) {
+            HouseholdMemberRepository members, ma.kouzina.api.spending.SpendingRepository spending) {
         this.budgets = budgets;
         this.households = households;
         this.members = members;
+        this.spending = spending;
     }
 
     public List<BudgetResponse> list(Long householdId, Long userId) {
@@ -138,7 +140,8 @@ public class BudgetService {
                 .orElseThrow(() -> ApiException.notFound("Budget introuvable."));
         requireMembership(budget.getHouseholdId(), userId);
         long spent = spentCentimes(budget);
-        return BudgetSummaryResponse.of(BudgetResponse.from(budget), spent);
+        return BudgetSummaryResponse.of(BudgetResponse.from(budget), spent,
+                spending.unconfirmed(budget.getHouseholdId(),budget.getStartsOn(),budget.getEndsOn()));
     }
 
     public BudgetResponse active(Long householdId, Long userId) {
@@ -148,8 +151,7 @@ public class BudgetService {
     }
 
     private long spentCentimes(Budget budget) {
-        // Phase 2: no shopping lists exist yet; Phase 3 wires actual-spend aggregation from completed lists.
-        return 0L;
+        return spending.spent(budget.getHouseholdId(),budget.getCurrency(),budget.getStartsOn(),budget.getEndsOn());
     }
 
     private long periodDays(String periodType) {

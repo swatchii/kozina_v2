@@ -12,6 +12,10 @@ public class GroceryBasket {
     private Long id;
     @Column(name = "user_id", nullable = false)
     private Long userId;
+    @Column(name="meal_plan_id")
+    private Long mealPlanId;
+    public Long getMealPlanId() { return mealPlanId; }
+    public void setMealPlanId(Long id) { mealPlanId=id; }
     @Column(length = 120)
     private String name;
     @Column(name = "budget_centimes", nullable = false)

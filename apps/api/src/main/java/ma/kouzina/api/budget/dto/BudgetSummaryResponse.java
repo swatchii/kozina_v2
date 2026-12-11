@@ -17,9 +17,12 @@ public record BudgetSummaryResponse(
         long spent,
         long remaining,
         long dailyAllowance,
-        double utilizationPercent) {
+        double utilizationPercent, int unconfirmedPurchases) {
 
     public static BudgetSummaryResponse of(BudgetResponse budget, long spentCentimes) {
+        return of(budget,spentCentimes,0);
+    }
+    public static BudgetSummaryResponse of(BudgetResponse budget, long spentCentimes,int unconfirmedPurchases) {
         long amount = budget.amountCentimes() == null ? 0L : budget.amountCentimes();
         long remaining = amount - spentCentimes;
         long days = Math.max(1L, ChronoUnit.DAYS.between(budget.startsOn(), budget.endsOn()) + 1);
@@ -37,6 +40,6 @@ public record BudgetSummaryResponse(
                 spentCentimes,
                 remaining,
                 dailyAllowance,
-                utilization);
+                utilization,unconfirmedPurchases);
     }
 }

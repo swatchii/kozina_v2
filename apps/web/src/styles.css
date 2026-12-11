@@ -1,4 +1,4 @@
-@import "tailwindcss";
+@import 'tailwindcss';
 
 @theme {
   --color-brand-50: #eff7f2;
@@ -18,14 +18,14 @@
   --color-sand-300: #d6ccb7;
   --color-sand-400: #bda98a;
 
-  --color-ink-500: #7d847d;
+  --color-ink-500: #626b62;
   --color-ink-700: #3d4a43;
   --color-ink-900: #1f2a24;
 
   --color-clay-400: #e09a68;
   --color-clay-500: #d47f46;
 
-  --font-sans: "Segoe UI", "Inter", "Helvetica Neue", Arial, "Noto Sans Arabic", sans-serif;
+  --font-sans: 'Segoe UI', 'Helvetica Neue', Arial, 'Noto Sans Arabic', sans-serif;
   --radius-4xl: 2rem;
 }
 
@@ -43,6 +43,24 @@
     font-family: var(--font-sans);
   }
 
+  html {
+    overflow-wrap: anywhere;
+  }
+  input,
+  textarea,
+  select {
+    min-width: 0;
+  }
+  button:not(:disabled),
+  a,
+  select {
+    -webkit-tap-highlight-color: transparent;
+  }
+  button:disabled {
+    cursor: not-allowed;
+    opacity: 0.55;
+  }
+
   button,
   input,
   select,
@@ -56,6 +74,123 @@
 
   ::selection {
     @apply bg-brand-200 text-brand-900;
+  }
+}
+
+@layer components {
+  .display-title {
+    @apply mt-3 max-w-3xl text-3xl leading-tight font-semibold tracking-tight sm:text-4xl lg:text-5xl;
+  }
+  .hero-title {
+    font-family: Georgia, 'Times New Roman', serif;
+    @apply max-w-2xl text-5xl leading-[1.08] tracking-[-.045em] sm:text-6xl lg:text-7xl;
+  }
+  .section-title {
+    @apply text-xl leading-tight font-semibold tracking-tight sm:text-2xl;
+  }
+  .page-intro {
+    @apply mt-4 max-w-2xl text-sm leading-relaxed text-ink-700 sm:text-base;
+  }
+  .page-heading {
+    @apply flex flex-wrap items-end justify-between gap-5;
+  }
+  .field-label {
+    @apply mb-2 block text-sm font-semibold text-ink-700;
+  }
+  .field-hint {
+    @apply mt-2 text-xs leading-relaxed text-ink-700;
+  }
+  .back-link {
+    @apply text-sm font-semibold text-brand-700 underline-offset-4 hover:underline;
+  }
+  .kitchen-note {
+    @apply flex items-start gap-3 rounded-2xl border border-brand-200/50 bg-brand-50/70 px-5 py-4 text-xs leading-relaxed text-brand-800;
+  }
+  .empty-state {
+    @apply rounded-3xl border border-dashed border-sand-300 bg-white/50 px-5 py-14 text-center;
+  }
+  .empty-icon {
+    @apply mx-auto mb-5 grid size-16 place-items-center rounded-full bg-brand-50 text-3xl text-brand-700;
+  }
+  .error-banner {
+    @apply rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-800;
+  }
+  .step-number {
+    @apply grid size-10 shrink-0 place-items-center rounded-full border border-brand-200 bg-brand-50 text-sm font-semibold text-brand-700;
+  }
+  .challenge-card {
+    @apply relative flex flex-col overflow-hidden rounded-3xl border border-sand-200 bg-white transition duration-200 hover:-translate-y-1 hover:shadow-lg;
+  }
+  .challenge-art {
+    @apply relative flex h-36 items-center justify-center overflow-hidden bg-brand-50 text-brand-700;
+  }
+  .challenge-art svg {
+    width: 160px;
+  }
+  .challenge-art-warm {
+    @apply bg-[#f8ead5] text-[#9d5c28];
+  }
+  .challenge-art .pill {
+    @apply absolute end-4 top-4 bg-white/90 text-ink-700;
+  }
+  .pill {
+    @apply inline-flex rounded-full bg-white/15 px-3 py-1.5 text-xs font-semibold;
+  }
+  .stretched-link::after {
+    content: '';
+    @apply absolute inset-0;
+  }
+  .challenge-card:focus-within {
+    @apply ring-2 ring-brand-600 ring-offset-4;
+  }
+  .metric-card {
+    @apply rounded-2xl border border-sand-200 bg-white p-5;
+  }
+  .challenge-hero {
+    @apply overflow-hidden rounded-3xl bg-brand-800 px-6 py-9 text-white sm:px-9;
+    background-image: radial-gradient(ellipse at 90% 0%, #4b7750 0%, transparent 60%);
+  }
+  .home-hero {
+    @apply relative isolate grid overflow-hidden rounded-[2rem] bg-brand-800 p-7 text-white sm:p-9 md:grid-cols-[1fr_.9fr];
+    background-image: radial-gradient(ellipse at 80% 0%, #42694c 0%, transparent 65%);
+  }
+  .home-hero-art {
+    @apply hidden md:block;
+    margin-block: -48px;
+    margin-inline-end: -20px;
+  }
+  .btn-light {
+    @apply inline-flex items-center justify-center gap-3 rounded-2xl bg-sand-50 px-5 py-3 text-sm font-semibold text-brand-900 transition hover:bg-white;
+  }
+  .quick-action {
+    @apply flex items-center gap-3 rounded-2xl border border-sand-200 bg-white p-4 text-sm transition hover:border-brand-300 hover:bg-brand-50;
+  }
+  .community-banner {
+    @apply relative flex items-center justify-between gap-6 overflow-hidden rounded-3xl border border-[#e9d8be] bg-[#f5ead7] p-6 sm:p-9;
+  }
+  .community-spark {
+    @apply hidden shrink-0 text-[10rem] leading-none text-[#b37b47] opacity-35 sm:block;
+  }
+  .community-preview {
+    @apply relative overflow-hidden rounded-[2rem] bg-brand-800 p-7 text-white sm:p-10;
+  }
+  .community-preview-mark {
+    @apply absolute -end-5 -top-12 text-[12rem] text-brand-100 opacity-10;
+  }
+  .landing-wrap {
+    background: radial-gradient(ellipse at 85% 12%, #eee9d9, transparent 45%), #fbfaf7;
+  }
+  .illustration-note {
+    @apply absolute start-5 bottom-5 flex max-w-[85%] items-center gap-3 rounded-2xl border border-sand-200 bg-white/95 px-5 py-3 text-sm font-semibold text-brand-800 shadow-sm;
+  }
+  .skip-link {
+    @apply fixed start-3 top-3 z-50 -translate-y-32 rounded-lg bg-brand-800 px-5 py-3 text-white focus:translate-y-0;
+  }
+}
+
+@media (max-width: 380px) {
+  .hero-title {
+    font-size: 2.65rem;
   }
 }
 

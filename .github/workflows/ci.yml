@@ -1,5 +1,8 @@
 name: CI
 
+permissions:
+  contents: read
+
 on:
   push:
     branches: [main]
@@ -39,6 +42,16 @@ jobs:
         run: |
           chmod +x mvnw
           ./mvnw -B verify
+      - name: Resolve runtime dependency manifest
+        working-directory: apps/api
+        run: ./mvnw -B org.cyclonedx:cyclonedx-maven-plugin:2.9.1:makeAggregateBom
+      - name: Check Java dependency vulnerabilities
+        run: |
+          docker run --rm \
+            -v "$PWD/apps/api/target:/sbom:ro" \
+            aquasec/trivy@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 \
+            --quiet sbom /sbom/bom.json --disable-telemetry --scanners vuln \
+            --severity HIGH,CRITICAL --exit-code 1
 
   web:
     name: Web (Angular 22)
@@ -64,9 +77,42 @@ jobs:
     name: Docker images
     runs-on: ubuntu-latest
     needs: [api, web]
+    env:
+      COMPOSE_PROJECT_NAME: kouzina-ci
     steps:
       - uses: actions/checkout@v4
       - name: Validate compose file
         run: docker compose -f infra/docker-compose.yml config -q
       - name: Build images
         run: docker compose -f infra/docker-compose.yml build
+      - name: Check runtime OS packages
+        run: |
+          for service in api web; do
+            # Built images exist before containers do; compose images would be empty here.
+            image="kouzina-ci-$service"
+            docker image save "$image" -o "$RUNNER_TEMP/$service.tar"
+            docker run --rm -v "$RUNNER_TEMP:/scan:ro" \
+              aquasec/trivy@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 \
+              --quiet image --input "/scan/$service.tar" --pkg-types os \
+              --skip-files '**/*.jar' --disable-telemetry --scanners vuln \
+              --severity HIGH,CRITICAL --exit-code 1
+          done
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+      - name: Start local application
+        run: docker compose -f infra/docker-compose.yml up -d --wait --wait-timeout 180
+      - name: Load synthetic browser fixtures into disposable database
+        run: docker compose -f infra/docker-compose.yml exec -T db psql -U kouzina -d kouzina -v ON_ERROR_STOP=1 < apps/web/e2e/fixtures/prices.sql
+      - name: Browser and accessibility checks
+        working-directory: apps/web
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium webkit
+          npm run test:e2e
+          npm run audit:dependencies
+      - name: Stop local application
+        if: always()
+        run: docker compose -f infra/docker-compose.yml down

@@ -2,9 +2,11 @@ import { Component, effect, inject, signal, untracked } from '@angular/core';
 import { CatalogService } from '../../core/catalog/catalog.service';
 import { IngredientDetail, IngredientSearchPage } from '../../core/catalog/catalog.models';
 import { I18nService } from '../../core/i18n/i18n.service';
+import { FoodLookupComponent } from '../../shared/food-lookup/food-lookup.component';
 
 @Component({
   selector: 'app-catalog-page',
+  imports: [FoodLookupComponent],
   template: `
     <div class="space-y-6">
       <header class="rise">
@@ -16,6 +18,8 @@ import { I18nService } from '../../core/i18n/i18n.service';
           {{ i18n.t('catalog.sub') }}
         </p>
       </header>
+
+      <app-food-lookup />
 
       @if (failed()) {
         <div

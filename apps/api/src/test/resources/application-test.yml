@@ -22,6 +22,7 @@ app:
     access-ttl: PT15M
     refresh-ttl: P30D
   security:
+    rate-limit-enabled: false
     bcrypt-strength: 10
     cors-allowed-origins: http://localhost:4200
 

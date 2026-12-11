@@ -47,11 +47,11 @@ Primary market: Morocco (MAD, French/Arabic/English, Moroccan catalog and recipe
 | State | Signals + typed HTTP services; no global store | app is server-driven, low client state |
 | Forms | Reactive Forms | onboarding needs validation + dynamic arrays |
 | i18n | Angular i18n runtime bundles (fr, ar, en) + `dir` switching | RTL support without a heavy dependency |
-| Backend | Java 21, Spring Boot 3.5.x | mandated; LTS runtime |
+| Backend | Java 21, Spring Boot 4.1.3 | supported framework line; existing REST contracts retained |
 | Persistence | PostgreSQL 17, Spring Data JPA, Flyway | relational budget data, migrations |
-| Auth | Spring Security 6, BCrypt, JWT (HS256 dev / RS256 prod) | standard, stateless |
+| Auth | Spring Security 7, BCrypt, JWT | stateless access tokens and rotating refresh tokens |
 | Docs | springdoc-openapi (Swagger UI at `/swagger-ui`) | contract visibility |
-| Tests | JUnit 5, Mockito, Spring Boot Test, Testcontainers (fallback: local PG) | real DB semantics |
+| Tests | JUnit 6, Mockito, Spring Boot Test, PostgreSQL in Docker | real DB semantics; browser and accessibility tests in Playwright |
 | Build | Maven wrapper (pinned) | reproducible, no global Maven needed |
 | Runtime | Docker multi-stage images + compose | one-command local stack |
 

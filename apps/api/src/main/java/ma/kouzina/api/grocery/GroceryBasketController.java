@@ -18,7 +18,7 @@ public class GroceryBasketController {
     @PostMapping("/generate")
     public GroceryBasketResponse generate(@AuthenticationPrincipal AuthenticatedUser principal,
             @Valid @RequestBody GenerateGroceryBasketRequest request) {
-        return service.generate(principal.id(), request.budgetCentimes(), request.name());
+        return service.generate(principal.id(), request.mealPlanId(), request.name());
     }
 
     @GetMapping

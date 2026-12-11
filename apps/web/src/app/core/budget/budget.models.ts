@@ -21,6 +21,7 @@ export interface BudgetSummary {
   startsOn: string;
   endsOn: string;
   reservePercent: number;
+  unconfirmedPurchases: number;
   spent: number;
   remaining: number;
   dailyAllowance: number;

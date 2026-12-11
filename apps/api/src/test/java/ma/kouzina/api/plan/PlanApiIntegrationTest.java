@@ -7,7 +7,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -438,7 +438,7 @@ class PlanApiIntegrationTest {
                 .header("Authorization", "Bearer " + token).param("locale", "fr")
                 .contentType(MediaType.APPLICATION_JSON).content("{\"purchased\":true}"))
                 .andExpect(status().isOk()));
-        assertThat(afterPurchase.at("/purchasedTotal/amount").asLong()).isGreaterThan(0);
+        assertThat(afterPurchase.at("/purchasedTotal/amount").asLong()).isZero();
 
         // custom item
         JsonNode afterCustom = json(mockMvc.perform(post("/api/v1/shopping-lists/{id}/items", list.get("id").asLong())

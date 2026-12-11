@@ -26,7 +26,30 @@ export const routes: Routes = [
     canActivate: [authGuard],
     loadComponent: () => import('./layout/app-shell.component').then((m) => m.AppShellComponent),
     children: [
+      {
+        path: 'meals',
+        title: 'Choisir un repas — Kouzina',
+        loadComponent: () => import('./pages/meals/meals.page').then((m) => m.MealsPage),
+      },
       { path: '', pathMatch: 'full', redirectTo: 'dashboard' },
+      {
+        path: 'challenges',
+        title: 'Cuisine ensemble — Kouzina',
+        loadComponent: () =>
+          import('./pages/challenges/challenges.page').then((m) => m.ChallengesPage),
+      },
+      {
+        path: 'challenges/new',
+        title: 'Partager une recette — Kouzina',
+        loadComponent: () =>
+          import('./pages/challenges/challenge-editor.page').then((m) => m.ChallengeEditorPage),
+      },
+      {
+        path: 'challenges/:id',
+        title: 'Défi cuisine — Kouzina',
+        loadComponent: () =>
+          import('./pages/challenges/challenge-detail.page').then((m) => m.ChallengeDetailPage),
+      },
       {
         path: 'dashboard',
         title: 'Tableau de bord — Kouzina',
