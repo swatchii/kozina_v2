@@ -30,6 +30,10 @@ npm-debug.log*
 # local data
 *.sqlite
 pgdata/
+apps/web/test-results/
+apps/web/playwright-report/
+/test-results/
+/playwright-report/
 
 # ---------------------------------------------------------------------------
 # Local AI image-generation stack (ComfyUI + model weights) — never commit.

@@ -68,6 +68,9 @@ public final class OptimizationEngine {
     private final Map<String, Set<Long>> missingBySlot = new HashMap<>();
     private final Map<String, Long> ingredientIdByCode = new HashMap<>();
     private final Map<Long, Integer> seasonalByRecipe = new HashMap<>();
+    /** Catalog text features are immutable for this solve; avoid regex/string work in every trial score. */
+    private record RecipeTraits(String name,String base,String breakfast) { }
+    private final Map<Long,RecipeTraits> traitsByRecipe=new HashMap<>();
     private final int month;
     private final int varietyCap;
     private final long available;
@@ -97,6 +100,8 @@ public final class OptimizationEngine {
                 .anyMatch(r -> r.proteinGroup() != ProteinGroup.NONE);
         catalog.ingredientCodes().forEach((id, code) -> ingredientIdByCode.put(code, id));
         for (RecipeCandidate recipe : catalog.recipes().values()) {
+            String normalized=normalizeName(recipe.slug().isBlank()?recipe.name():recipe.slug());
+            traitsByRecipe.put(recipe.id(),new RecipeTraits(normalized,baseDish(normalized),breakfastType(recipe)));
             int score = 0;
             for (long ingredientId : recipe.perServing().keySet()) {
                 String level = catalog.seasonalityLevel(ingredientId, month);
@@ -760,14 +765,15 @@ public final class OptimizationEngine {
 
     // --- diversity helpers ---------------------------------------------------------------------------------------
 
-    private static boolean similarRecipes(RecipeCandidate a, RecipeCandidate b) {
+    private boolean similarRecipes(RecipeCandidate a, RecipeCandidate b) {
         if (a.id() == b.id()) return true;
-        String sa = normalizeName(a.slug().isBlank() ? a.name() : a.slug());
-        String sb = normalizeName(b.slug().isBlank() ? b.name() : b.slug());
+        RecipeTraits ta=traitsByRecipe.get(a.id()),tb=traitsByRecipe.get(b.id());
+        String sa = ta.name();
+        String sb = tb.name();
         if (!sa.isBlank() && sa.equals(sb)) return true;
         // same base dish name (e.g. "tajine-poulet-..." variants) - conservative
-        String ba = baseDish(sa);
-        String bb = baseDish(sb);
+        String ba = ta.base();
+        String bb = tb.base();
         if (!ba.isBlank() && ba.equals(bb) && a.proteinGroup() == b.proteinGroup()) return true;
         // ingredient overlap (Jaccard) for very similar dishes
         Set<Long> ia = a.perServing().keySet();
@@ -801,7 +807,7 @@ public final class OptimizationEngine {
             if (!"BREAKFAST".equals(meal.slot())) continue;
             RecipeCandidate r = catalog.recipes().get(meal.recipeId());
             if (r == null) continue;
-            String type = breakfastType(r);
+            String type = traitsByRecipe.get(r.id()).breakfast();
             int count = typeUses.merge(type, 1, Integer::sum);
             if (count > 2) {
                 penalty += P_BREAKFAST_REPEAT_TYPE * (count - 2);

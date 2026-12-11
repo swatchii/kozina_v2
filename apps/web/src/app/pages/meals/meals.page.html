@@ -1,0 +1,437 @@
+<header class="page-heading">
+  <div>
+    <p class="eyebrow">{{ i18n.t('meal.eyebrow') }}</p>
+    <h1 class="display-title">{{ i18n.t('meal.title') }}</h1>
+    <p class="page-intro">{{ i18n.t('meal.intro') }}</p>
+  </div>
+</header>
+<div class="kitchen-note mt-6" role="note">
+  <p>{{ i18n.t('meal.sandbox') }}</p>
+</div>
+<form class="card my-7 p-5 sm:p-7" [formGroup]="form" (ngSubmit)="submit()">
+  <fieldset [disabled]="busy()">
+    <legend class="section-title mb-5">{{ i18n.t('meal.criteria') }}</legend>
+    <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <label class="field-label" for="meal-budget"
+        >{{ i18n.t('meal.budget')
+        }}<input
+          class="field mt-2"
+          id="meal-budget"
+          type="number"
+          min="0.01"
+          max="10000"
+          step="0.01"
+          formControlName="budget"
+          required
+      /></label>
+      <label class="field-label" for="meal-servings"
+        >{{ i18n.t('meal.servings')
+        }}<input
+          class="field mt-2"
+          id="meal-servings"
+          type="number"
+          min="1"
+          max="12"
+          formControlName="servings"
+          required
+      /></label>
+      <label class="field-label" for="meal-cook"
+        >{{ i18n.t('meal.maxCook')
+        }}<input
+          class="field mt-2"
+          id="meal-cook"
+          type="number"
+          min="0"
+          max="240"
+          formControlName="cook"
+          required
+      /></label>
+      <label class="field-label" for="meal-ready"
+        >{{ i18n.t('meal.maxReady')
+        }}<input
+          class="field mt-2"
+          id="meal-ready"
+          type="number"
+          min="1"
+          max="360"
+          formControlName="ready"
+          required
+      /></label>
+      <label class="field-label" for="meal-area"
+        >{{ i18n.t('meal.area')
+        }}<select class="field mt-2" id="meal-area" formControlName="area">
+          @for (area of areas; track area) {
+            <option [value]="area">{{ i18n.t('meal.area.' + area) }}</option>
+          }
+        </select></label
+      >
+      <label class="field-label" for="meal-radius"
+        >{{ i18n.t('meal.radius')
+        }}<input
+          class="field mt-2"
+          id="meal-radius"
+          type="number"
+          min="0.5"
+          max="30"
+          step="0.5"
+          formControlName="radius"
+          required
+      /></label>
+      <label class="field-label" for="meal-priority"
+        >{{ i18n.t('meal.priority')
+        }}<select class="field mt-2" id="meal-priority" formControlName="priority">
+          @for (priority of priorities; track priority) {
+            <option [value]="priority">{{ i18n.t('meal.priority.' + priority) }}</option>
+          }
+        </select></label
+      >
+      <label class="field-label" for="meal-diet"
+        >{{ i18n.t('meal.diet')
+        }}<select class="field mt-2" id="meal-diet" formControlName="diet">
+          <option value="">{{ i18n.t('meal.any') }}</option>
+          @for (
+            diet of ['HALAL', 'VEGETARIAN', 'VEGAN', 'GLUTEN_FREE', 'LACTOSE_FREE'];
+            track diet
+          ) {
+            <option [value]="diet">{{ i18n.t('meal.diet.' + diet) }}</option>
+          }
+        </select></label
+      >
+    </div>
+    <label class="field-label mt-4 block max-w-sm" for="meal-slot"
+      >{{ i18n.t('meal.slot')
+      }}<select id="meal-slot" class="field mt-2" formControlName="slot">
+        <option value="">{{ i18n.t('meal.any') }}</option>
+        @for (slot of ['BREAKFAST', 'LUNCH', 'DINNER']; track slot) {
+          <option [value]="slot">{{ i18n.t('meal.slot.' + slot) }}</option>
+        }
+      </select></label
+    >
+    <details class="mt-5 rounded-xl border border-sand-200 p-4">
+      <summary class="cursor-pointer font-semibold">{{ i18n.t('meal.moreCriteria') }}</summary>
+      <div class="mt-4 grid gap-4 sm:grid-cols-2">
+        <label class="field-label" for="meal-protein"
+          >{{ i18n.t('meal.protein')
+          }}<select class="field mt-2" id="meal-protein" formControlName="protein">
+            <option value="">{{ i18n.t('meal.any') }}</option>
+            @for (protein of proteins; track protein) {
+              <option [value]="protein">{{ i18n.t('meal.protein.' + protein) }}</option>
+            }
+          </select></label
+        >
+        <label class="field-label" for="meal-veg"
+          >{{ i18n.t('meal.vegetables')
+          }}<input
+            class="field mt-2"
+            id="meal-veg"
+            type="number"
+            min="0"
+            max="500"
+            formControlName="vegetables"
+        /></label>
+        <label class="field-label sm:col-span-2" for="meal-exclude"
+          >{{ i18n.t('meal.exclude')
+          }}<input
+            class="field mt-2"
+            id="meal-exclude"
+            maxlength="300"
+            formControlName="exclusions"
+            placeholder="beef, peanuts"
+            aria-describedby="meal-exclude-hint"
+          /><span id="meal-exclude-hint" class="mt-1 block text-xs font-normal">{{
+            i18n.t('meal.excludeHint')
+          }}</span></label
+        >
+      </div>
+      <fieldset class="mt-5">
+        <legend class="field-label">{{ i18n.t('meal.allergens') }}</legend>
+        <div class="mt-3 flex flex-wrap gap-4">
+          @for (allergy of allergies; track allergy) {
+            <label class="flex items-center gap-2 text-sm"
+              ><input type="checkbox" [formControlName]="allergy" />{{
+                i18n.t('meal.allergy.' + allergy)
+              }}</label
+            >
+          }
+        </div>
+      </fieldset>
+      <label class="mt-5 flex items-center gap-2 text-sm"
+        ><input type="checkbox" formControlName="pantry" />{{ i18n.t('meal.pantry') }}</label
+      >
+    </details>
+    <p class="mt-4 text-xs leading-relaxed text-ink-700">{{ i18n.t('meal.locationNote') }}</p>
+    <button class="btn-primary mt-5" type="submit" [disabled]="loading() || busy()">
+      {{ i18n.t(loading() ? 'meal.loading' : 'meal.search') }} <span aria-hidden="true">↗</span>
+    </button>
+  </fieldset>
+</form>
+@if (error()) {
+  <div role="alert" class="error-banner my-5">{{ i18n.t(error()) }}</div>
+}
+@if (quote(); as q) {
+  <section
+    class="card mb-7 border-2 border-brand-600 p-6"
+    aria-labelledby="checkout-title"
+    data-testid="meal-checkout"
+  >
+    <p class="eyebrow">{{ i18n.t('meal.sandboxShort') }}</p>
+    <h2 id="checkout-title" tabindex="-1" class="section-title mt-2">
+      {{ i18n.t('meal.checkout') }}
+    </h2>
+    <p class="mt-3 font-semibold">{{ q.option.mealName }} · {{ q.option.merchantName }}</p>
+    <p class="mt-2 text-sm">
+      {{ i18n.t('meal.area.' + form.controls.area.value) }} ·
+      {{ i18n.t('meal.expires', { time: time(q.expiresAt) }) }}
+    </p>
+    <dl class="mt-5 grid grid-cols-2 gap-3 text-sm">
+      <dt>{{ i18n.t('meal.subtotal') }}</dt>
+      <dd class="text-end">{{ money(q.option.subtotalCentimes) }}</dd>
+      <dt>{{ i18n.t('meal.deliveryFee') }}</dt>
+      <dd class="text-end">{{ money(q.option.deliveryCentimes) }}</dd>
+      <dt>{{ i18n.t('meal.serviceFee') }}</dt>
+      <dd class="text-end">{{ money(q.option.serviceCentimes) }}</dd>
+      <dt class="font-bold">{{ i18n.t('meal.total') }}</dt>
+      <dd class="text-end font-bold">{{ money(q.option.totalCentimes) }}</dd>
+    </dl>
+    <p class="mt-5 text-sm text-ink-700">{{ i18n.t('meal.paymentNote') }}</p>
+    <label class="field-label mt-4 block" for="meal-payment-outcome">{{
+      i18n.t('meal.testOutcome')
+    }}</label>
+    <select id="meal-payment-outcome" class="field mt-2 max-w-sm" [formControl]="outcome">
+      <option value="APPROVE">{{ i18n.t('meal.approve') }}</option>
+      <option value="DECLINE">{{ i18n.t('meal.decline') }}</option>
+    </select>
+    <div class="mt-5 flex flex-wrap gap-3">
+      <button class="btn-primary" type="button" [disabled]="busy()" (click)="pay()">
+        {{ i18n.t(busy() ? 'meal.processing' : 'meal.pay') }}</button><button
+        class="btn-secondary"
+        type="button"
+        [disabled]="busy()"
+        (click)="quote.set(null)"
+      >
+        {{ i18n.t('meal.cancel') }}
+      </button>
+    </div>
+  </section>
+}
+@if (receipt(); as order) {
+  <section class="kitchen-note mb-7" role="status" data-testid="meal-receipt">
+    <div>
+      <h2 class="font-semibold">{{ i18n.t('meal.status.' + order.status) }}</h2>
+      <p class="mt-2">{{ order.option.mealName }} · {{ money(order.totalCentimes) }}</p>
+      <p class="mt-2 break-all text-xs">{{ i18n.t('meal.orderId') }} {{ order.id }}</p>
+      <p class="mt-2 text-sm">{{ i18n.t('meal.noDispatch') }}</p>
+    </div>
+  </section>
+}
+<div aria-live="polite" [attr.aria-busy]="loading()">
+  @if (result(); as r) {
+    <div class="page-heading">
+      <div>
+        <h2 class="section-title">{{ i18n.t('meal.results') }}</h2>
+        <p class="mt-2 text-sm text-ink-700">
+          {{ i18n.t('meal.evaluated', { n: r.evaluatedOptions }) }}
+        </p>
+      </div>
+    </div>
+    <details class="my-5 rounded-xl bg-sand-100 p-4 text-sm">
+      <summary class="cursor-pointer font-semibold">{{ i18n.t('meal.method') }}</summary>
+      <p class="mt-3 leading-relaxed">{{ i18n.t('meal.methodBody') }}</p>
+      <p class="mt-3 leading-relaxed">
+        {{ i18n.t('meal.weights.' + form.controls.priority.value) }}
+      </p>
+      <p class="mt-3 leading-relaxed">{{ i18n.t('meal.timeNote') }}</p>
+      <p class="mt-3 text-xs">{{ r.source }}</p>
+    </details>
+    @if (!r.recommendations.length) {
+      <div class="empty-state">
+        <h3 class="font-semibold">{{ i18n.t('meal.noResults') }}</h3>
+        <p class="mt-3">
+          {{
+            i18n.t(
+              r.source === 'NO_LIVE_PROVIDER_CONFIGURED' ? 'meal.providerMissing' : 'meal.adjust'
+            )
+          }}
+        </p>
+        @if (r.minimumBudgetCentimes > 0) {
+          <p class="mt-3">{{ i18n.t('meal.minimum') }} {{ money(r.minimumBudgetCentimes) }}</p>
+        }
+      </div>
+    }
+    <div class="space-y-7">
+      @for (meal of r.recommendations; track meal.recipeId; let index = $index) {
+        <article class="card overflow-hidden" data-testid="meal-recommendation">
+          <div class="border-b border-sand-200 bg-sand-50 p-5 sm:p-6">
+            <p class="eyebrow">
+              {{ index + 1 }} · {{ i18n.t(index === 0 ? 'meal.best' : 'meal.alternative') }}
+            </p>
+            <h3 class="mt-2 font-serif text-2xl">{{ meal.name }}</h3>
+            <p class="mt-2 text-sm text-ink-700">
+              {{ i18n.t('meal.portions', { n: form.controls.servings.value }) }} ·
+              {{ meal.vegetableGrams }} {{ i18n.t('meal.vegPerServing') }}
+            </p>
+          </div>
+          <div class="grid gap-4 p-4 sm:p-6 xl:grid-cols-3">
+            @for (option of meal.options; track option.key; let optionIndex = $index) {
+              <section
+                class="min-w-0 rounded-2xl border p-5"
+                [class.border-brand-600]="optionIndex === 0"
+                [class.border-sand-200]="optionIndex !== 0"
+              >
+                <p class="eyebrow">{{ i18n.t('meal.mode.' + option.mode) }}</p>
+                @if (nearest(meal, option)) {
+                  <p class="mt-2 text-xs font-semibold text-brand-700">
+                    {{ i18n.t('meal.nearest') }}
+                  </p>
+                }
+                @if (closest(meal, option)) {
+                  <p class="mt-2 text-xs font-semibold text-brand-700">
+                    {{ i18n.t('meal.closest') }}
+                  </p>
+                }
+                <h4 class="mt-3 font-semibold">{{ option.mealName }}</h4>
+                <p class="mt-2 text-xs text-ink-700">
+                  {{ option.merchantName }} · {{ option.distanceKm }} km
+                </p>
+                <p class="mt-5 text-3xl font-semibold tracking-tight">
+                  {{ money(option.totalCentimes) }}
+                </p>
+                <p class="mt-1 text-xs text-ink-700">{{ i18n.t('meal.totalForAll') }}</p>
+                @if (option.mode !== 'COOK' && option.differenceFromCookCentimes != null) {
+                  <p class="mt-3 text-sm">
+                    {{ i18n.t('meal.priceDifference') }}:
+                    {{ option.differenceFromCookCentimes > 0 ? '+' : ''
+                    }}{{ money(option.differenceFromCookCentimes) }}
+                  </p>
+                }
+                <dl class="mt-4 grid grid-cols-2 gap-2 text-sm">
+                  <dt>{{ i18n.t('meal.ready') }}</dt>
+                  <dd class="text-end font-semibold">{{ option.readyMinutes }} min</dd>
+                  <dt>{{ i18n.t('meal.cooking') }}</dt>
+                  <dd class="text-end">{{ option.cookMinutes }} min</dd>
+                  <dt>{{ i18n.t('meal.delivery') }}</dt>
+                  <dd class="text-end">{{ option.deliveryMinutes }} min</dd>
+                  <dt>{{ i18n.t('meal.match') }}</dt>
+                  <dd class="text-end">{{ option.similarityPercent }}%</dd>
+                </dl>
+                @if (option.paretoEfficient) {
+                  <p class="mt-4 text-xs font-semibold text-brand-700">
+                    ✦ {{ i18n.t('meal.pareto') }}
+                  </p>
+                }
+                <details class="mt-4 text-xs">
+                  <summary class="cursor-pointer font-semibold">
+                    {{ i18n.t('meal.breakdown') }}
+                  </summary>
+                  <p class="mt-3">
+                    {{ i18n.t('meal.subtotal') }}: {{ money(option.subtotalCentimes) }}
+                  </p>
+                  <p class="mt-1">
+                    {{ i18n.t('meal.deliveryFee') }}: {{ money(option.deliveryCentimes) }}
+                  </p>
+                  <p class="mt-1">
+                    {{ i18n.t('meal.serviceFee') }}: {{ money(option.serviceCentimes) }}
+                  </p>
+                  @for (line of option.basket; track line.ingredient) {
+                    <p class="mt-3">
+                      {{ ingredient(line.ingredient) }}: {{ line.requiredQuantity }}
+                      {{ line.unit }} · {{ i18n.t('meal.owned') }} {{ line.pantryQuantity }} ·
+                      {{ line.packs }} × {{ line.packSize }} {{ line.unit }} =
+                      {{ money(line.subtotalCentimes) }}
+                    </p>
+                  }
+                </details>
+                @if (option.mode !== 'COOK') {
+                  <button
+                    class="btn-primary mt-5 w-full"
+                    type="button"
+                    [disabled]="busy()"
+                    (click)="select(meal, option)"
+                  >
+                    {{ i18n.t('meal.choose') }}
+                  </button>
+                } @else {
+                  <button
+                    type="button"
+                    class="back-link mt-5 inline-block"
+                    [disabled]="instructionLoading()"
+                    (click)="readRecipe(meal.recipeId)"
+                  >
+                    {{ i18n.t('meal.viewRecipes') }} ↗
+                  </button>
+                }
+              </section>
+            }
+          </div>
+          @if (!hasPrepared(meal)) {
+            <p class="px-6 pb-5 text-sm text-ink-700">{{ i18n.t('meal.noPrepared') }}</p>
+          }
+          <details class="border-t border-sand-200 px-6 py-4 text-sm">
+            <summary class="cursor-pointer font-semibold">
+              {{ i18n.t('meal.requirements') }}
+            </summary>
+            <ul class="mt-3 flex flex-wrap gap-x-6 gap-y-2">
+              @for (ingredientLine of meal.requirementsPerServing; track ingredientLine.id) {
+                <li>
+                  {{ ingredient(ingredientLine.code) }} · {{ ingredientLine.quantity }}
+                  {{ ingredientLine.unit }}
+                </li>
+              }
+            </ul>
+            <p class="mt-4">
+              {{ i18n.t('meal.allergens') }}:
+              {{ meal.allergens.length ? meal.allergens.join(', ') : i18n.t('meal.noneListed') }}
+            </p>
+          </details>
+          @if (instructions(); as recipe) {
+            @if (recipe.id === meal.recipeId) {
+              <section
+                class="border-t border-sand-200 bg-sand-50 p-6"
+                data-testid="meal-instructions"
+              >
+                <h4 class="font-semibold">{{ recipe.name }}</h4>
+                <p class="mt-2 text-sm">{{ recipe.description }}</p>
+                <p class="mt-3 text-sm">
+                  {{ i18n.t('meal.cooking') }}: {{ recipe.totalMinutes }} min
+                </p>
+                <ol class="mt-4 list-decimal space-y-3 ps-5 text-sm">
+                  @for (step of recipe.steps; track step.position) {
+                    <li>{{ step.instruction }}</li>
+                  }
+                </ol>
+                <button type="button" class="back-link mt-4" (click)="instructions.set(null)">
+                  {{ i18n.t('meal.close') }}
+                </button>
+              </section>
+            }
+          }
+        </article>
+      }
+    </div>
+  }
+</div>
+<section class="mt-10">
+  <div class="page-heading">
+    <h2 class="section-title">{{ i18n.t('meal.orders') }}</h2>
+    <button class="back-link" type="button" (click)="loadOrders()">
+      {{ i18n.t('meal.refresh') }}
+    </button>
+  </div>
+  <div class="mt-4 space-y-3">
+    @for (order of orders(); track order.id) {
+      <article class="card flex flex-wrap justify-between gap-3 p-4">
+        <div>
+          <p class="font-semibold">{{ order.option.mealName }}</p>
+          <p class="mt-2 text-sm">
+            {{ i18n.t('meal.status.' + order.status) }} ·
+            {{ i18n.t('meal.area.' + order.deliveryArea) }}
+          </p>
+          <p class="mt-2 break-all text-xs text-ink-700">{{ order.id }}</p>
+        </div>
+        <p class="font-semibold">{{ money(order.totalCentimes) }}</p>
+      </article>
+    } @empty {
+      <p class="text-sm text-ink-700">{{ i18n.t('meal.noOrders') }}</p>
+    }
+  </div>
+</section>

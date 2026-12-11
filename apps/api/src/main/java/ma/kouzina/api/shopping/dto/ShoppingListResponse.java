@@ -15,7 +15,7 @@ public record ShoppingListResponse(
         Money estimatedTotal,
         Money purchasedTotal,
         int unpricedCount,
-        List<Item> items) {
+        List<Item> items, List<ma.kouzina.api.spending.SpendingModels.Receipt> purchases) {
 
     /**
      * @param unitPrice price of one pack, null when no approved price exists
@@ -41,9 +41,9 @@ public record ShoppingListResponse(
             boolean purchased,
             boolean custom,
             boolean removed,
-            List<MealRef> usedByMeals) {
+            List<MealRef> usedByMeals, Money actualTotal, BigDecimal purchasedQty, BigDecimal outstandingQty) {
     }
 
-    public record MealRef(Long mealId, String slot, String recipeName) {
+    public record MealRef(Long mealId, String slot, String recipeName, int servings, java.time.LocalDate date) {
     }
 }

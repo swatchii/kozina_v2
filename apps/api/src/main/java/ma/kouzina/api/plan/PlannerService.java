@@ -220,6 +220,12 @@ public class PlannerService {
     @Transactional
     public PlanResponse regenerate(Long planId, Long userId) {
         MealPlan plan = requirePlan(planId, userId);
+        if(plan.getMeals().stream().anyMatch(Meal::isDiningOut)) {
+            var locked=homeAssignments(plan).stream().filter(MealAssignment::locked).toList();
+            plan.setSeed(java.util.concurrent.ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
+            applyHomeRecipes(plan,run(plan,engine->engine.generate(locked)));
+            return toResponse(plan);
+        }
         List<MealAssignment> locked = assignments(plan).stream().filter(MealAssignment::locked).toList();
         // New seed so regeneration produces a different (but valid) plan.
         plan.setSeed(java.util.concurrent.ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE));
@@ -233,6 +239,14 @@ public class PlannerService {
         int index = indexOf(plan, mealId);
         if (sortedMeals(plan).get(index).isLocked()) {
             throw ApiException.conflict("Ce repas est verrouille : deverrouillez-le avant de le remplacer.");
+        }
+        if(plan.getMeals().stream().anyMatch(Meal::isDiningOut)) {
+            if(sortedMeals(plan).get(index).isDiningOut()) throw ApiException.conflict("Choose a restaurant or restore this home meal first.");
+            var homes=sortedMeals(plan).stream().filter(m->!m.isDiningOut()).toList();
+            int homeIndex=homes.indexOf(sortedMeals(plan).get(index));
+            var currentHomes=homeAssignments(plan);
+            applyHomeRecipes(plan,run(plan,engine->recipeId==null?engine.replaceBest(currentHomes,homeIndex):engine.replaceWith(currentHomes,homeIndex,recipeId)));
+            return toResponse(plan);
         }
         List<MealAssignment> current = assignments(plan);
         PlanResult result = run(plan, engine -> recipeId == null
@@ -253,7 +267,7 @@ public class PlannerService {
     public PlanResponse updateServings(Long planId, Long mealId, Long userId, int servings) {
         MealPlan plan = requirePlan(planId, userId);
         sortedMeals(plan).get(indexOf(plan, mealId)).setServings(servings);
-        apply(plan, run(plan, engine -> engine.evaluate(assignments(plan))));
+        recalcTotals(plan);
         return toResponse(plan);
     }
 
@@ -579,6 +593,26 @@ public class PlannerService {
         return toResponse(plan);
     }
 
+    private List<MealAssignment> homeAssignments(MealPlan plan) {
+        return sortedMeals(plan).stream().filter(m->!m.isDiningOut() && m.getRecipe()!=null)
+                .map(m->new MealAssignment(m.getMealDate(),m.getSlot(),m.getRecipe().getId(),m.getServings(),m.isLocked())).toList();
+    }
+    private void applyHomeRecipes(MealPlan plan,PlanResult result) {
+        for(Meal meal:plan.getMeals()) if(!meal.isDiningOut()) result.meals().stream()
+                .filter(a->a.date().equals(meal.getMealDate()) && a.slot().equals(meal.getSlot())).findFirst()
+                .ifPresent(a->meal.setRecipe(recipes.getReferenceById(a.recipeId())));
+        recalcTotals(plan);
+    }
+    private void checkCombinedBudget(MealPlan plan) {
+        long available=plan.getBudgetCentimes()-plan.getReserveCentimes();
+        if(plan.getEstimatedTotalCentimes()>available) {
+            plan.setFeasibility("INFEASIBLE");
+            try { plan.setShortfall(json.writeValueAsString(new ma.kouzina.api.optimization.EngineModels.Shortfall(
+                    plan.getEstimatedTotalCentimes()-available,plan.getEstimatedTotalCentimes(),available,List.of()))); }
+            catch(JsonProcessingException e){throw new IllegalStateException(e);}
+        }
+    }
+
     private void recalcTotals(MealPlan plan) {
         List<Meal> all = sortedMeals(plan);
         List<Meal> recipeMeals = all.stream()
@@ -598,6 +632,7 @@ public class PlannerService {
             plan.setWasteCentimes(0);
             plan.setWastePercent(0);
             shopping.clearForPlan(plan.getId(), plan.getHousehold().getId());
+            checkCombinedBudget(plan);
             return;
         }
         PlanResult result = run(plan, engine -> engine.evaluate(recipeAssignments));
@@ -619,6 +654,7 @@ public class PlannerService {
             throw new IllegalStateException(e);
         }
         shopping.syncFromPlan(plan.getId(), plan.getHousehold().getId(), result);
+        checkCombinedBudget(plan);
     }
 
     private void annotateStudentBudget(MealPlan plan) {

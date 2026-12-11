@@ -3,10 +3,10 @@ WORKDIR /workspace
 
 COPY pom.xml ./
 COPY src ./src
-RUN mvn -B -q -DskipTests package
+RUN --mount=type=cache,target=/root/.m2,sharing=locked mvn -B -q -DskipTests package
 
 FROM eclipse-temurin:21-jre-alpine
-RUN addgroup -S kouzina && adduser -S -G kouzina kouzina
+RUN apk upgrade --no-cache && addgroup -S kouzina && adduser -S -G kouzina kouzina
 WORKDIR /app
 COPY --from=build /workspace/target/kouzina-api-*.jar app.jar
 

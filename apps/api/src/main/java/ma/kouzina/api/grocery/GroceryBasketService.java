@@ -22,51 +22,35 @@ public class GroceryBasketService {
     private final GroceryBasketRepository baskets;
     private final ProductPriceRepository prices;
     private final ProductRepository products;
+    private final ma.kouzina.api.plan.MealPlanRepository plans;
+    private final ma.kouzina.api.household.HouseholdService households;
+    private final ma.kouzina.api.shopping.ShoppingListService shopping;
 
-    public GroceryBasketService(GroceryBasketRepository baskets, ProductPriceRepository prices, ProductRepository products) {
-        this.baskets = baskets; this.prices = prices; this.products = products;
+    public GroceryBasketService(GroceryBasketRepository baskets, ProductPriceRepository prices, ProductRepository products, ma.kouzina.api.plan.MealPlanRepository plans, ma.kouzina.api.household.HouseholdService households, ma.kouzina.api.shopping.ShoppingListService shopping) {
+        this.baskets = baskets; this.prices = prices; this.products = products; this.plans=plans;this.households=households;this.shopping=shopping;
     }
 
+    /** A basket is a live view of one authorized meal plan, not a budget-filling assortment. */
     @Transactional
-    public GroceryBasketResponse generate(Long userId, long budgetCentimes, String name) {
-        if (budgetCentimes < 1000) throw new ApiException(ma.kouzina.api.common.error.ErrorCode.VALIDATION_FAILED, org.springframework.http.HttpStatus.BAD_REQUEST, "Budget minimum: 10 MAD.");
-        GroceryBasket basket = new GroceryBasket();
-        basket.setUserId(userId);
-        basket.setBudgetCentimes(budgetCentimes);
-        basket.setCurrency("MAD");
-        basket.setName((name == null || name.isBlank()) ? "Panier courses " + (budgetCentimes / 100) + " MAD" : name.trim());
-        List<Candidate> candidates = candidates();
-        List<Candidate> picked = pick(candidates, budgetCentimes);
-        long total = 0;
-        int order = 0;
-        for (Candidate c : picked) {
-            GroceryBasketItem item = new GroceryBasketItem();
-            item.setBasket(basket);
-            item.setProductId(c.product.getId());
-            item.setIngredientId(c.ingredient.getId());
-            item.setName(c.product.getName());
-            item.setCategory(normalizeCategory(c.ingredient.getCategory()));
-            item.setUnit(c.product.getPackUnit());
-            item.setPackSize(c.product.getPackSize() == null ? BigDecimal.ONE : c.product.getPackSize());
-            item.setPacks(1);
-            item.setPurchaseQty(item.getPackSize());
-            item.setUnitPriceCentimes(c.priceCentimes);
-            item.setLineTotalCentimes(c.priceCentimes);
-            item.setPriced(true);
-            item.setEstimatedPrice(c.estimated);
-            item.setImageSlug(slugify(c.ingredient.getCode() != null ? c.ingredient.getCode() : c.product.getName()));
-            item.setPurchased(false);
-            item.setSortOrder(order++);
-            basket.getItems().add(item);
-            total += c.priceCentimes;
-        }
-        basket.setEstimatedTotalCentimes(total);
-        return toResponse(baskets.save(basket));
+    public GroceryBasketResponse generate(Long userId, Long planId, String name) {
+        var plan=plans.findById(planId).orElseThrow(()->ApiException.notFound("Plan not found."));
+        households.requireMembership(plan.getHousehold().getId(),userId);
+        plans.lockForBasket(planId); // serialize create-or-reuse for this plan
+        GroceryBasket basket=baskets.findByUserIdAndMealPlanId(userId,planId).orElseGet(()->{
+            GroceryBasket value=new GroceryBasket();value.setUserId(userId);value.setMealPlanId(planId);
+            value.setName(name==null||name.isBlank()?plan.getName():name.trim());
+            value.setBudgetCentimes(plan.getBudgetCentimes());value.setCurrency(plan.getCurrency());
+            return baskets.saveAndFlush(value);
+        });
+        return toResponse(basket);
     }
 
     @Transactional(readOnly = true)
     public List<GroceryBasketResponse> list(Long userId) {
-        return baskets.findByUserIdOrderByCreatedAtDesc(userId).stream().map(this::toResponse).toList();
+        return baskets.findByUserIdOrderByCreatedAtDesc(userId,org.springframework.data.domain.PageRequest.of(0,20)).stream()
+                .map(b -> new GroceryBasketResponse(b.getId(),b.getName(),Money.of(b.getBudgetCentimes(),b.getCurrency()),
+                    Money.of(b.getEstimatedTotalCentimes(),b.getCurrency()),Money.of(b.getBudgetCentimes()-b.getEstimatedTotalCentimes(),b.getCurrency()),
+                    0,0,false,List.of(),b.getMealPlanId(),null,0,0,0,0,Money.of(0,b.getCurrency()))).toList();
     }
 
     @Transactional(readOnly = true)
@@ -77,6 +61,7 @@ public class GroceryBasketService {
     @Transactional
     public GroceryBasketResponse updateItem(Long userId, Long basketId, Long itemId, Integer packs, Boolean purchased) {
         GroceryBasket basket = require(userId, basketId);
+        if(basket.getMealPlanId()!=null) throw ApiException.conflict("Change meals/portions in the plan, and record purchases in its shopping list.");
         GroceryBasketItem item = basket.getItems().stream().filter(i -> i.getId().equals(itemId)).findFirst()
                 .orElseThrow(() -> ApiException.notFound("Article introuvable."));
         if (purchased != null) item.setPurchased(purchased);
@@ -98,6 +83,7 @@ public class GroceryBasketService {
     @Transactional
     public GroceryBasketResponse deleteItem(Long userId, Long basketId, Long itemId) {
         GroceryBasket basket = require(userId, basketId);
+        if(basket.getMealPlanId()!=null) throw ApiException.conflict("Change meals/portions in the plan, and record purchases in its shopping list.");
         GroceryBasketItem item = basket.getItems().stream().filter(i -> i.getId().equals(itemId)).findFirst()
                 .orElseThrow(() -> ApiException.notFound("Article introuvable."));
         basket.getItems().remove(item);
@@ -108,6 +94,7 @@ public class GroceryBasketService {
     @Transactional
     public GroceryBasketResponse addProduct(Long userId, Long basketId, Long productId, Integer packs) {
         GroceryBasket basket = require(userId, basketId);
+        if(basket.getMealPlanId()!=null) throw ApiException.conflict("Change meals/portions in the plan, and record purchases in its shopping list.");
         int pks = packs == null ? 1 : Math.max(1, packs);
         Candidate c = candidates().stream().filter(x -> x.product.getId().equals(productId)).findFirst()
                 .orElseThrow(() -> ApiException.notFound("Produit introuvable ou sans prix approuvé."));
@@ -132,6 +119,7 @@ public class GroceryBasketService {
     @Transactional
     public GroceryBasketResponse replaceItem(Long userId, Long basketId, Long itemId) {
         GroceryBasket basket = require(userId, basketId);
+        if(basket.getMealPlanId()!=null) throw ApiException.conflict("Change meals/portions in the plan, and record purchases in its shopping list.");
         GroceryBasketItem item = basket.getItems().stream().filter(i -> i.getId().equals(itemId)).findFirst()
                 .orElseThrow(() -> ApiException.notFound("Article introuvable."));
         Set<Long> existing = basket.getItems().stream().map(GroceryBasketItem::getProductId).filter(Objects::nonNull).collect(Collectors.toSet());
@@ -210,49 +198,26 @@ public class GroceryBasketService {
         return out;
     }
 
-    private List<Candidate> pick(List<Candidate> candidates, long budgetCentimes) {
-        List<String> priority = List.of("VEGETABLE", "FRUIT", "PROTEIN", "DAIRY", "GRAIN", "LEGUME", "SPICE", "OTHER");
-        Map<String, List<Candidate>> byCat = new LinkedHashMap<>();
-        for (Candidate c : candidates) {
-            byCat.computeIfAbsent(normalizeCategory(c.ingredient.getCategory()), k -> new ArrayList<>()).add(c);
-        }
-        List<Candidate> picked = new ArrayList<>();
-        Set<Long> usedProducts = new HashSet<>();
-        Set<Long> usedIngredients = new HashSet<>();
-        long total = 0;
-        // pass 1: one affordable item per key category
-        for (String cat : priority) {
-            for (Candidate c : byCat.getOrDefault(cat, List.of())) {
-                if (usedProducts.contains(c.product.getId()) || usedIngredients.contains(c.ingredient.getId())) continue;
-                if (total + c.priceCentimes > budgetCentimes) continue;
-                picked.add(c); usedProducts.add(c.product.getId()); usedIngredients.add(c.ingredient.getId()); total += c.priceCentimes; break;
-            }
-        }
-        // pass 2: fill remaining budget, favor underrepresented categories
-        boolean progressed = true;
-        while (progressed) {
-            progressed = false;
-            String targetCat = priority.stream().filter(cat -> byCat.containsKey(cat))
-                    .min(Comparator.comparingInt(cat -> (int) picked.stream().filter(p -> normalizeCategory(p.ingredient.getCategory()).equals(cat)).count()))
-                    .orElse("OTHER");
-            List<String> order = new ArrayList<>();
-            order.add(targetCat);
-            for (String c : priority) if (!c.equals(targetCat)) order.add(c);
-            Candidate chosen = null;
-            for (String cat : order) {
-                for (Candidate c : byCat.getOrDefault(cat, List.of())) {
-                    if (usedProducts.contains(c.product.getId()) || usedIngredients.contains(c.ingredient.getId())) continue;
-                    if (total + c.priceCentimes > budgetCentimes) continue;
-                    chosen = c; break;
-                }
-                if (chosen != null) break;
-            }
-            if (chosen != null) { picked.add(chosen); usedProducts.add(chosen.product.getId()); usedIngredients.add(chosen.ingredient.getId()); total += chosen.priceCentimes; progressed = true; }
-        }
-        return picked;
-    }
-
     private GroceryBasketResponse toResponse(GroceryBasket basket) {
+        if(basket.getMealPlanId()!=null) {
+            var plan=plans.findById(basket.getMealPlanId()).orElseThrow(()->ApiException.notFound("Plan not found."));
+            households.requireMembership(plan.getHousehold().getId(),basket.getUserId());
+            var list=shopping.forPlan(plan.getId(),plan.getHousehold().getId(),basket.getUserId(),"fr");
+            var lines=list.items().stream().filter(i->!i.removed()).map(i->new GroceryBasketResponse.Item(
+                    i.id(),i.productId(),i.ingredientId(),i.name(),i.category(),i.unit(),
+                    i.packCount()>0?i.purchaseQty().divide(BigDecimal.valueOf(i.packCount()),3,java.math.RoundingMode.HALF_UP):BigDecimal.ZERO,
+                    i.packCount(),i.purchaseQty(),i.unitPrice(),i.total(),i.priced(),true,slugify(i.code()),i.purchased(),
+                    i.requiredQty(),i.pantryQty(),i.usedByMeals(),i.actualTotal(),i.outstandingQty())).toList();
+            long dining=plan.getMeals().stream().filter(ma.kouzina.api.plan.Meal::isDiningOut)
+                    .mapToLong(m->m.getDiningOutCostCentimes()==null?0:m.getDiningOutCostCentimes()).sum();
+            long available=Math.max(0,plan.getBudgetCentimes()-plan.getReserveCentimes()-dining);
+            var meals=plan.getMeals().stream().filter(m->!m.isDiningOut()).toList();
+            return new GroceryBasketResponse(basket.getId(),basket.getName(),Money.of(available,plan.getCurrency()),list.estimatedTotal(),
+                    Money.of(available-list.estimatedTotal().amount(),plan.getCurrency()),lines.size(),(int)lines.stream().map(GroceryBasketResponse.Item::category).distinct().count(),
+                    list.estimatedTotal().amount()>available,lines,plan.getId(),list.id(),(int)java.time.temporal.ChronoUnit.DAYS.between(plan.getStartsOn(),plan.getEndsOn())+1,
+                    meals.size(),meals.stream().mapToInt(ma.kouzina.api.plan.Meal::getServings).sum(),list.unpricedCount(),list.purchasedTotal());
+        }
+
         List<GroceryBasketResponse.Item> items = basket.getItems().stream().map(i -> new GroceryBasketResponse.Item(
                 i.getId(), i.getProductId(), i.getIngredientId(), i.getName(), i.getCategory(), i.getUnit(),
                 i.getPackSize(), i.getPacks(), i.getPurchaseQty(),

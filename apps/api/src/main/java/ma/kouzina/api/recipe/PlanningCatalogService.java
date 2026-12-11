@@ -80,7 +80,7 @@ public class PlanningCatalogService {
         return byIngredient;
     }
 
-    static RecipeCandidate toCandidate(Recipe recipe) {
+    public static RecipeCandidate toCandidate(Recipe recipe) {
         Map<Long, BigDecimal> perServing = new TreeMap<>();
         Map<String, BigDecimal> byCode = new HashMap<>();
         int vegetableGrams = 0;

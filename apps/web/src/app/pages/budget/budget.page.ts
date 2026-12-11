@@ -18,7 +18,9 @@ function localIsoDate(date: Date): string {
     <div class="space-y-6">
       <header class="rise">
         <p class="eyebrow">{{ i18n.t('nav.budget') }}</p>
-        <h1 class="mt-1.5 text-[1.9rem] leading-tight font-bold tracking-[-0.035em] text-ink-900 sm:text-4xl">
+        <h1
+          class="mt-1.5 text-[1.9rem] leading-tight font-bold tracking-[-0.035em] text-ink-900 sm:text-4xl"
+        >
           {{ i18n.t('budget.title') }}
         </h1>
         <p class="mt-2 max-w-2xl text-sm leading-relaxed text-ink-700/80">
@@ -51,43 +53,85 @@ function localIsoDate(date: Date): string {
             <p class="mt-1 text-[12px] text-ink-500">{{ i18n.t('budget.replaceHint') }}</p>
           }
         </div>
-        <form class="grid gap-3 sm:grid-cols-2 lg:grid-cols-5 lg:items-end" (submit)="$event.preventDefault(); create()">
+        <form
+          class="grid gap-3 sm:grid-cols-2 lg:grid-cols-5 lg:items-end"
+          (submit)="$event.preventDefault(); create()"
+        >
           <label class="block text-sm">
-            <span class="text-[12px] font-semibold text-ink-700">{{ i18n.t('budget.amount') }}</span>
-            <input type="number" min="1" step="0.01" inputmode="decimal" required dir="ltr"
+            <span class="text-[12px] font-semibold text-ink-700">{{
+              i18n.t('budget.amount')
+            }}</span>
+            <input
+              type="number"
+              min="1"
+              step="0.01"
+              inputmode="decimal"
+              required
+              dir="ltr"
               class="mt-1 w-full rounded-xl border border-sand-200 bg-white px-3 py-2"
-              [value]="amountMad()" (input)="amountMad.set($any($event.target).value)" />
+              [value]="amountMad()"
+              (input)="amountMad.set($any($event.target).value)"
+            />
           </label>
           <label class="block text-sm">
             <span class="text-[12px] font-semibold text-ink-700">{{ i18n.t('budget.start') }}</span>
-            <input type="date" required class="mt-1 w-full rounded-xl border border-sand-200 bg-white px-3 py-2"
-              [value]="startsOn()" (input)="startsOn.set($any($event.target).value)" />
+            <input
+              type="date"
+              required
+              class="mt-1 w-full rounded-xl border border-sand-200 bg-white px-3 py-2"
+              [value]="startsOn()"
+              (input)="startsOn.set($any($event.target).value)"
+            />
           </label>
           <label class="block text-sm">
             <span class="text-[12px] font-semibold text-ink-700">{{ i18n.t('budget.days') }}</span>
-            <input type="number" min="1" max="31" required dir="ltr"
+            <input
+              type="number"
+              min="1"
+              max="31"
+              required
+              dir="ltr"
               class="mt-1 w-full rounded-xl border border-sand-200 bg-white px-3 py-2"
-              [value]="days()" (input)="days.set(+$any($event.target).value)" />
+              [value]="days()"
+              (input)="days.set(+$any($event.target).value)"
+            />
           </label>
           <label class="block text-sm">
-            <span class="text-[12px] font-semibold text-ink-700">{{ i18n.t('budget.reservePercent') }}</span>
-            <input type="number" min="0" max="30" step="1" dir="ltr"
+            <span class="text-[12px] font-semibold text-ink-700">{{
+              i18n.t('budget.reservePercent')
+            }}</span>
+            <input
+              type="number"
+              min="0"
+              max="30"
+              step="1"
+              dir="ltr"
               class="mt-1 w-full rounded-xl border border-sand-200 bg-white px-3 py-2"
-              [value]="reservePercent()" (input)="reservePercent.set(+$any($event.target).value)" />
+              [value]="reservePercent()"
+              (input)="reservePercent.set(+$any($event.target).value)"
+            />
           </label>
-          <button type="submit"
+          <button
+            type="submit"
             class="rounded-xl bg-brand-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-brand-700 disabled:opacity-60"
-            [disabled]="creating() || !(+amountMad() > 0) || !startsOn()">
+            [disabled]="creating() || !(+amountMad() > 0) || !startsOn()"
+          >
             {{ creating() ? i18n.t('auth.loading') : i18n.t('budget.create') }}
           </button>
         </form>
         @if (createError()) {
-          <p role="alert" class="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-[12px] font-medium text-red-700">
+          <p
+            role="alert"
+            class="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-[12px] font-medium text-red-700"
+          >
             {{ createError() }}
           </p>
         }
         @if (created()) {
-          <p role="status" class="rounded-xl border border-brand-200 bg-brand-50 px-3.5 py-2.5 text-[12px] font-medium text-brand-700">
+          <p
+            role="status"
+            class="rounded-xl border border-brand-200 bg-brand-50 px-3.5 py-2.5 text-[12px] font-medium text-brand-700"
+          >
             {{ i18n.t('budget.created') }}
           </p>
         }
@@ -102,8 +146,8 @@ function localIsoDate(date: Date): string {
               <span class="ms-2 text-sm font-medium text-ink-500">{{ summary()?.currency }}</span>
             </p>
             <p class="mt-1 text-xs text-ink-500">
-              {{ i18n.t('budget.days') }}: {{ budgetDays(summary()) }} · {{ i18n.t('budget.reserve') }}:
-              {{ summary()?.reservePercent ?? 0 }}%
+              {{ i18n.t('budget.days') }}: {{ budgetDays(summary()) }} ·
+              {{ i18n.t('budget.reserve') }}: {{ summary()?.reservePercent ?? 0 }}%
             </p>
           </div>
           @if (activeBudget()) {
@@ -113,23 +157,42 @@ function localIsoDate(date: Date): string {
           }
         </div>
 
+        @if (summary()?.unconfirmedPurchases) {
+          <p class="kitchen-note" role="status">{{ i18n.t('spend.unknown') }}</p>
+        }
         @if (summary()) {
           <dl class="grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
             <div class="rounded-2xl bg-sand-50 px-4 py-3">
-              <dt class="text-[11px] font-bold tracking-[0.12em] text-ink-500 uppercase">{{ i18n.t('budget.spent') }}</dt>
-              <dd class="mt-1 font-semibold text-ink-900" dir="ltr">{{ formatMoney(summary()!.spent) }}</dd>
+              <dt class="text-[11px] font-bold tracking-[0.12em] text-ink-500 uppercase">
+                {{ i18n.t('budget.spent') }}
+              </dt>
+              <dd class="mt-1 font-semibold text-ink-900" dir="ltr">
+                {{ formatMoney(summary()!.spent) }}
+              </dd>
             </div>
             <div class="rounded-2xl bg-sand-50 px-4 py-3">
-              <dt class="text-[11px] font-bold tracking-[0.12em] text-ink-500 uppercase">{{ i18n.t('budget.remaining') }}</dt>
-              <dd class="mt-1 font-semibold text-ink-900" dir="ltr">{{ formatMoney(summary()!.remaining) }}</dd>
+              <dt class="text-[11px] font-bold tracking-[0.12em] text-ink-500 uppercase">
+                {{ i18n.t('budget.remaining') }}
+              </dt>
+              <dd class="mt-1 font-semibold text-ink-900" dir="ltr">
+                {{ formatMoney(summary()!.remaining) }}
+              </dd>
             </div>
             <div class="rounded-2xl bg-sand-50 px-4 py-3">
-              <dt class="text-[11px] font-bold tracking-[0.12em] text-ink-500 uppercase">{{ i18n.t('budget.daily') }}</dt>
-              <dd class="mt-1 font-semibold text-ink-900" dir="ltr">{{ formatMoney(summary()!.dailyAllowance) }}</dd>
+              <dt class="text-[11px] font-bold tracking-[0.12em] text-ink-500 uppercase">
+                {{ i18n.t('budget.daily') }}
+              </dt>
+              <dd class="mt-1 font-semibold text-ink-900" dir="ltr">
+                {{ formatMoney(summary()!.dailyAllowance) }}
+              </dd>
             </div>
             <div class="rounded-2xl bg-sand-50 px-4 py-3">
-              <dt class="text-[11px] font-bold tracking-[0.12em] text-ink-500 uppercase">{{ i18n.t('budget.utilization') }}</dt>
-              <dd class="mt-1 font-semibold text-ink-900" dir="ltr">{{ summary()!.utilizationPercent }}%</dd>
+              <dt class="text-[11px] font-bold tracking-[0.12em] text-ink-500 uppercase">
+                {{ i18n.t('budget.utilization') }}
+              </dt>
+              <dd class="mt-1 font-semibold text-ink-900" dir="ltr">
+                {{ summary()!.utilizationPercent }}%
+              </dd>
             </div>
           </dl>
         } @else {
@@ -138,7 +201,9 @@ function localIsoDate(date: Date): string {
       </section>
 
       <section class="card space-y-4 p-6">
-        <h2 class="text-[11px] font-bold tracking-[0.15em] text-ink-500 uppercase">{{ i18n.t('budget.list') }}</h2>
+        <h2 class="text-[11px] font-bold tracking-[0.15em] text-ink-500 uppercase">
+          {{ i18n.t('budget.list') }}
+        </h2>
         @if (budgets().length === 0) {
           <p class="text-sm text-ink-500">{{ i18n.t('budget.empty') }}</p>
         } @else {
@@ -147,54 +212,123 @@ function localIsoDate(date: Date): string {
               <li class="py-3">
                 <div class="flex flex-wrap items-center gap-3">
                   <div class="min-w-0 flex-1">
-                    <p class="text-sm font-semibold text-ink-900" dir="ltr">{{ formatMoney(budget.amountCentimes) }} {{ budget.currency }}</p>
+                    <p class="text-sm font-semibold text-ink-900" dir="ltr">
+                      {{ formatMoney(budget.amountCentimes) }} {{ budget.currency }}
+                    </p>
                     <p class="text-[11px] text-ink-500">
-                      {{ i18n.t('budget.from') }} <span dir="ltr">{{ budget.startsOn }} → {{ budget.endsOn }}</span>
-                      · {{ i18n.t('budget.reserve') }} {{ budget.reservePercent }}%
+                      {{ i18n.t('budget.from') }}
+                      <span dir="ltr">{{ budget.startsOn }} → {{ budget.endsOn }}</span> ·
+                      {{ i18n.t('budget.reserve') }} {{ budget.reservePercent }}%
                     </p>
                   </div>
-                  <span class="rounded-full px-2.5 py-1 text-[10px] font-semibold" [class.bg-sand-200]="!budget.active" [class.bg-brand-50]="budget.active" [class.text-brand-700]="budget.active" [class.text-ink-600]="!budget.active">
+                  <span
+                    class="rounded-full px-2.5 py-1 text-[10px] font-semibold"
+                    [class.bg-sand-200]="!budget.active"
+                    [class.bg-brand-50]="budget.active"
+                    [class.text-brand-700]="budget.active"
+                    [class.text-ink-600]="!budget.active"
+                  >
                     {{ i18n.t('budget.status.' + (budget.active ? 'active' : 'paused')) }}
                   </span>
                   <div class="flex gap-1.5">
                     @if (!budget.active) {
-                      <button type="button" class="rounded-lg border border-sand-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-ink-700 hover:border-brand-200"
-                        [disabled]="busyId() === budget.id" (click)="activate(budget)">{{ i18n.t('budget.activate') }}</button>
+                      <button
+                        type="button"
+                        class="rounded-lg border border-sand-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-ink-700 hover:border-brand-200"
+                        [disabled]="busyId() === budget.id"
+                        (click)="activate(budget)"
+                      >
+                        {{ i18n.t('budget.activate') }}
+                      </button>
                     }
-                    <button type="button" class="rounded-lg border border-sand-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-ink-700 hover:border-brand-200"
-                      [disabled]="busyId() === budget.id" (click)="startEdit(budget)">{{ i18n.t('budget.edit') }}</button>
-                    <button type="button" class="rounded-lg border border-red-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-red-700 hover:bg-red-50"
-                      [disabled]="busyId() === budget.id" (click)="remove(budget)">{{ i18n.t('budget.delete') }}</button>
+                    <button
+                      type="button"
+                      class="rounded-lg border border-sand-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-ink-700 hover:border-brand-200"
+                      [disabled]="busyId() === budget.id"
+                      (click)="startEdit(budget)"
+                    >
+                      {{ i18n.t('budget.edit') }}
+                    </button>
+                    <button
+                      type="button"
+                      class="rounded-lg border border-red-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-red-700 hover:bg-red-50"
+                      [disabled]="busyId() === budget.id"
+                      (click)="remove(budget)"
+                    >
+                      {{ i18n.t('budget.delete') }}
+                    </button>
                   </div>
                 </div>
                 @if (editingId() === budget.id) {
-                  <form class="mt-3 grid gap-3 rounded-2xl bg-sand-50 p-3 sm:grid-cols-2 lg:grid-cols-5 lg:items-end"
-                    (submit)="$event.preventDefault(); saveEdit(budget)">
+                  <form
+                    class="mt-3 grid gap-3 rounded-2xl bg-sand-50 p-3 sm:grid-cols-2 lg:grid-cols-5 lg:items-end"
+                    (submit)="$event.preventDefault(); saveEdit(budget)"
+                  >
                     <label class="block text-sm">
-                      <span class="text-[12px] font-semibold text-ink-700">{{ i18n.t('budget.amount') }}</span>
-                      <input type="number" min="1" step="0.01" dir="ltr" class="mt-1 w-full rounded-xl border border-sand-200 bg-white px-3 py-2"
-                        [value]="editAmount()" (input)="editAmount.set($any($event.target).value)" />
+                      <span class="text-[12px] font-semibold text-ink-700">{{
+                        i18n.t('budget.amount')
+                      }}</span>
+                      <input
+                        type="number"
+                        min="1"
+                        step="0.01"
+                        dir="ltr"
+                        class="mt-1 w-full rounded-xl border border-sand-200 bg-white px-3 py-2"
+                        [value]="editAmount()"
+                        (input)="editAmount.set($any($event.target).value)"
+                      />
                     </label>
                     <label class="block text-sm">
-                      <span class="text-[12px] font-semibold text-ink-700">{{ i18n.t('budget.start') }}</span>
-                      <input type="date" class="mt-1 w-full rounded-xl border border-sand-200 bg-white px-3 py-2"
-                        [value]="editStart()" (input)="editStart.set($any($event.target).value)" />
+                      <span class="text-[12px] font-semibold text-ink-700">{{
+                        i18n.t('budget.start')
+                      }}</span>
+                      <input
+                        type="date"
+                        class="mt-1 w-full rounded-xl border border-sand-200 bg-white px-3 py-2"
+                        [value]="editStart()"
+                        (input)="editStart.set($any($event.target).value)"
+                      />
                     </label>
                     <label class="block text-sm">
-                      <span class="text-[12px] font-semibold text-ink-700">{{ i18n.t('budget.end') }}</span>
-                      <input type="date" class="mt-1 w-full rounded-xl border border-sand-200 bg-white px-3 py-2"
-                        [value]="editEnd()" (input)="editEnd.set($any($event.target).value)" />
+                      <span class="text-[12px] font-semibold text-ink-700">{{
+                        i18n.t('budget.end')
+                      }}</span>
+                      <input
+                        type="date"
+                        class="mt-1 w-full rounded-xl border border-sand-200 bg-white px-3 py-2"
+                        [value]="editEnd()"
+                        (input)="editEnd.set($any($event.target).value)"
+                      />
                     </label>
                     <label class="block text-sm">
-                      <span class="text-[12px] font-semibold text-ink-700">{{ i18n.t('budget.reservePercent') }}</span>
-                      <input type="number" min="0" max="30" dir="ltr" class="mt-1 w-full rounded-xl border border-sand-200 bg-white px-3 py-2"
-                        [value]="editReserve()" (input)="editReserve.set(+$any($event.target).value)" />
+                      <span class="text-[12px] font-semibold text-ink-700">{{
+                        i18n.t('budget.reservePercent')
+                      }}</span>
+                      <input
+                        type="number"
+                        min="0"
+                        max="30"
+                        dir="ltr"
+                        class="mt-1 w-full rounded-xl border border-sand-200 bg-white px-3 py-2"
+                        [value]="editReserve()"
+                        (input)="editReserve.set(+$any($event.target).value)"
+                      />
                     </label>
                     <div class="flex gap-2">
-                      <button type="submit" class="rounded-xl bg-brand-600 px-3 py-2 text-xs font-semibold text-white hover:bg-brand-700"
-                        [disabled]="busyId() === budget.id">{{ i18n.t('common.save') }}</button>
-                      <button type="button" class="rounded-xl border border-sand-200 bg-white px-3 py-2 text-xs font-semibold text-ink-700"
-                        (click)="editingId.set(null)">{{ i18n.t('budget.cancel') }}</button>
+                      <button
+                        type="submit"
+                        class="rounded-xl bg-brand-600 px-3 py-2 text-xs font-semibold text-white hover:bg-brand-700"
+                        [disabled]="busyId() === budget.id"
+                      >
+                        {{ i18n.t('common.save') }}
+                      </button>
+                      <button
+                        type="button"
+                        class="rounded-xl border border-sand-200 bg-white px-3 py-2 text-xs font-semibold text-ink-700"
+                        (click)="editingId.set(null)"
+                      >
+                        {{ i18n.t('budget.cancel') }}
+                      </button>
                     </div>
                   </form>
                 }
@@ -334,12 +468,16 @@ export class BudgetPage implements OnInit {
   saveEdit(budget: Budget): void {
     const amountCentimes = Math.round((Number(this.editAmount()) || 0) * 100);
     if (amountCentimes <= 0) return;
-    this.mutate(budget, this.budgetService.update(budget.id, {
-      amountCentimes,
-      startsOn: this.editStart(),
-      endsOn: this.editEnd(),
-      reservePercent: this.editReserve(),
-    }), () => this.editingId.set(null));
+    this.mutate(
+      budget,
+      this.budgetService.update(budget.id, {
+        amountCentimes,
+        startsOn: this.editStart(),
+        endsOn: this.editEnd(),
+        reservePercent: this.editReserve(),
+      }),
+      () => this.editingId.set(null),
+    );
   }
 
   activate(budget: Budget): void {

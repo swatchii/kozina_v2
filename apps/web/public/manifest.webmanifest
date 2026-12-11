@@ -1,0 +1,20 @@
+{
+  "id": "/",
+  "name": "Kouzina — Your community kitchen",
+  "short_name": "Kouzina",
+  "description": "Meal planning, grocery budgets and community cooking in Morocco.",
+  "start_url": "/app/dashboard",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#fbfaf7",
+  "theme_color": "#24553d",
+  "icons": [
+    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

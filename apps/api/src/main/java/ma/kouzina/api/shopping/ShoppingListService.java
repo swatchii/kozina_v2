@@ -34,16 +34,18 @@ public class ShoppingListService {
     private final ProductRepository products;
     private final HouseholdService householdService;
     private final MealPlanRepository plans;
+    private final ma.kouzina.api.spending.SpendingRepository spending;
 
     public ShoppingListService(ShoppingListRepository lists, ShoppingListItemRepository items,
             IngredientRepository ingredients, ProductRepository products, HouseholdService householdService,
-            MealPlanRepository plans) {
+            MealPlanRepository plans, ma.kouzina.api.spending.SpendingRepository spending) {
         this.lists = lists;
         this.items = items;
         this.ingredients = ingredients;
         this.products = products;
         this.householdService = householdService;
         this.plans = plans;
+        this.spending = spending;
     }
 
     /**
@@ -194,6 +196,7 @@ public class ShoppingListService {
         }
         if (purchased != null) item.setPurchased(purchased);
         if (purchaseQty != null) {
+            if(!item.isCustom()) throw ApiException.conflict("Change meal portions in the plan to change required ingredient quantities.");
             if (purchaseQty.signum() <= 0) throw new ApiException(ma.kouzina.api.common.error.ErrorCode.VALIDATION_FAILED, org.springframework.http.HttpStatus.BAD_REQUEST, "Quantité invalide.");
             item.setPurchaseQty(purchaseQty);
             // if priced and has unit price, keep total as pack-based; for custom items/unit-priced adjust
@@ -232,15 +235,18 @@ public class ShoppingListService {
 
     private ShoppingListResponse toResponse(ShoppingList list, String locale) {
         List<ShoppingListItem> items = lists.findItems(list.getId());
+        var receipts=spending.forPrefix(list.getHouseholdId(),"shopping:"+list.getId()+":");
+        var actuals=spending.totals(receipts);
         Map<Long, List<ShoppingListResponse.MealRef>> usedBy = usedByMeals(list.getMealPlanId());
-        long purchasedTotal = 0L;
+        long purchasedTotal = receipts.stream().mapToLong(r->r.total().amount()).sum();
         int unpriced = 0;
         List<ShoppingListResponse.Item> out = new java.util.ArrayList<>();
         for (ShoppingListItem item : items) {
-            if (item.isPurchased() && !item.isRemoved()) {
-                purchasedTotal += item.getEstimatedTotalCentimes();
-            }
-            if (!item.isPriced() && !item.isCustom() && !item.isRemoved()) {
+            String key=ma.kouzina.api.spending.SpendingModels.shoppingKey(list.getId(),item.getIngredient()==null?null:item.getIngredient().getId(),item.getId());
+            var actual=actuals.getOrDefault(key,ma.kouzina.api.spending.SpendingModels.Totals.ZERO);
+            var purchaseQty=item.isPriced()?item.getPurchaseQty():item.getRequiredQty().subtract(item.getPantryQty()).max(java.math.BigDecimal.ZERO);
+            var netRequired=item.getRequiredQty().subtract(item.getPantryQty()).max(java.math.BigDecimal.ZERO);
+            if (!item.isPriced() && !item.isRemoved()) {
                 unpriced++;
             }
             Product product = item.getProduct();
@@ -249,7 +255,7 @@ public class ShoppingListService {
             String category = item.isCustom() ? "OTHER" : item.getIngredient().getCategory();
             java.math.BigDecimal leftover = item.getPurchaseQty() == null || item.getRequiredQty() == null
                     ? java.math.BigDecimal.ZERO
-                    : item.getPurchaseQty().subtract(item.getRequiredQty()).max(java.math.BigDecimal.ZERO);
+                    : item.getPantryQty().add(purchaseQty).subtract(item.getRequiredQty()).max(java.math.BigDecimal.ZERO);
             out.add(new ShoppingListResponse.Item(
                     item.getId(),
                     item.getIngredient() == null ? null : item.getIngredient().getId(),
@@ -258,7 +264,7 @@ public class ShoppingListService {
                     category,
                     item.getRequiredQty(),
                     item.getPantryQty(),
-                    item.getPurchaseQty(),
+                    purchaseQty,
                     leftover,
                     item.getPackCount(),
                     item.getUnit(),
@@ -268,13 +274,14 @@ public class ShoppingListService {
                     item.getEstimatedUnitPriceCentimes() == null ? null : Money.of(item.getEstimatedUnitPriceCentimes()),
                     Money.of(item.getEstimatedTotalCentimes()),
                     item.isPriced(),
-                    item.isPurchased(),
+                    item.isPurchased() || actual.quantity().compareTo(netRequired)>=0,
                     item.isCustom(),
                     item.isRemoved(),
-                    item.getIngredient() == null ? List.of() : usedBy.getOrDefault(item.getIngredient().getId(), List.of())));
+                    item.getIngredient() == null ? List.of() : usedBy.getOrDefault(item.getIngredient().getId(), List.of()),
+                    Money.of(actual.centimes()),actual.quantity(),netRequired.subtract(actual.quantity()).max(java.math.BigDecimal.ZERO)));
         }
         return new ShoppingListResponse(list.getId(), list.getMealPlanId(), list.getStatus(),
-                Money.of(list.getEstimatedTotalCentimes()), Money.of(purchasedTotal), unpriced, out);
+                Money.of(list.getEstimatedTotalCentimes()), Money.of(purchasedTotal), unpriced, out,receipts);
     }
 
     private Map<Long, List<ShoppingListResponse.MealRef>> usedByMeals(Long planId) {
@@ -282,7 +289,7 @@ public class ShoppingListService {
         if (plan == null) return Map.of();
         Map<Long, List<ShoppingListResponse.MealRef>> map = new HashMap<>();
         for (Meal meal : plan.getMeals()) {
-            if (meal.getRecipe() == null) continue;
+            if (meal.isDiningOut() || meal.getRecipe() == null) continue;
             String recipeName = meal.getRecipe().getName();
             for (var ri : meal.getRecipe().getIngredients()) {
                 if (ri.isOptional() || ri.getIngredient() == null) continue;
@@ -291,7 +298,7 @@ public class ShoppingListService {
                 List<ShoppingListResponse.MealRef> refs = map.get(ingId);
                 boolean exists = refs.stream().anyMatch(r -> r.mealId().equals(meal.getId()));
                 if (!exists) {
-                    refs.add(new ShoppingListResponse.MealRef(meal.getId(), meal.getSlot(), recipeName));
+                    refs.add(new ShoppingListResponse.MealRef(meal.getId(), meal.getSlot(), recipeName,meal.getServings(),meal.getMealDate()));
                 }
             }
         }

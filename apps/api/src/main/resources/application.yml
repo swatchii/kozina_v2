@@ -22,7 +22,12 @@ spring:
   flyway:
     enabled: true
     locations: classpath:db/migration
-  jackson:
+  http:
+    converters:
+      preferred-json-mapper: jackson2
+  jackson2:
+    deserialization:
+      accept-float-as-int: false
     default-property-inclusion: non_null
     time-zone: UTC
   mvc:
@@ -56,6 +61,12 @@ springdoc:
   paths-to-match: /api/**
 
 app:
+  food-data:
+    # Public, read-only APIs. No keys; use staging for automated/live contract checks.
+    environment: ${FOOD_DATA_ENVIRONMENT:production}
+  marketplace:
+    # Disabled by default. Local review explicitly opts into synthetic Casablanca fixtures.
+    mode: ${MARKETPLACE_MODE:disabled}
   jwt:
     secret: ${JWT_SECRET:dev-only-secret-change-me-0123456789abcdef0123456789abcdef}
     issuer: kouzina-api

@@ -7,6 +7,8 @@ import { AuthService } from './auth.service';
 const PUBLIC_AUTH_CALL = /\/auth\/(login|register|refresh)$/;
 
 export const authInterceptor: HttpInterceptorFn = (request, next) => {
+  // Never send credentials to third-party image, video or analytics endpoints.
+  if (!request.url.startsWith('/api/v1/') || request.url.startsWith('//')) return next(request);
   const auth = inject(AuthService);
   const router = inject(Router);
   const token = auth.accessToken();
@@ -24,19 +26,15 @@ export const authInterceptor: HttpInterceptorFn = (request, next) => {
       }
 
       return auth.refresh().pipe(
-        switchMap(() => {
-          const refreshed = auth.accessToken();
-          return next(
-            request.clone({
-              setHeaders: refreshed ? { Authorization: `Bearer ${refreshed}` } : {},
-            }),
-          );
-        }),
         catchError((refreshFailure: unknown) => {
           auth.clear();
           void router.navigateByUrl('/auth/login');
           return throwError(() => refreshFailure);
         }),
+        // A failed business request after refresh must not clear a valid session.
+        switchMap(() =>
+          next(request.clone({ setHeaders: { Authorization: `Bearer ${auth.accessToken()}` } })),
+        ),
       );
     }),
   );

@@ -1,4 +1,5 @@
-import { Component, computed, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { PwaService } from '../core/pwa/pwa.service';
 import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { AuthService } from '../core/auth/auth.service';
 import { I18nService } from '../core/i18n/i18n.service';
@@ -14,9 +15,11 @@ interface NavItem {
 
 @Component({
   selector: 'app-shell',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [RouterOutlet, RouterLink, RouterLinkActive, LogoComponent, LocaleSwitcherComponent],
   template: `
     <div class="min-h-dvh lg:grid lg:grid-cols-[17rem_1fr]">
+      <a href="#main-content" class="skip-link">{{ i18n.t('common.skip') }}</a>
       <aside
         class="hidden border-e border-sand-200/80 bg-white/70 px-4 py-6 backdrop-blur lg:sticky lg:top-0 lg:flex lg:h-dvh lg:flex-col"
       >
@@ -75,6 +78,15 @@ interface NavItem {
         </nav>
 
         <div class="mt-auto space-y-3 pt-6">
+          @if (pwa.installable()) {
+            <button class="btn-secondary w-full" (click)="pwa.install()">
+              {{ i18n.t('home.install') }}
+            </button>
+          }
+          <details class="px-2 text-xs leading-relaxed text-ink-700">
+            <summary class="cursor-pointer py-2">{{ i18n.t('home.install') }}</summary>
+            <p>{{ i18n.t('home.installHint') }}</p>
+          </details>
           <app-locale-switcher />
           <div class="rounded-2xl border border-sand-200/80 bg-sand-50/80 p-3">
             <div class="flex items-center gap-2.5">
@@ -96,7 +108,12 @@ interface NavItem {
               class="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-xl border border-sand-200 bg-white px-3 py-2 text-[12px] font-semibold text-ink-700 transition hover:border-brand-200 hover:text-brand-700"
               (click)="logout()"
             >
-              <svg viewBox="0 0 24 24" class="size-4 rtl:-scale-x-100" fill="none" aria-hidden="true">
+              <svg
+                viewBox="0 0 24 24"
+                class="size-4 rtl:-scale-x-100"
+                fill="none"
+                aria-hidden="true"
+              >
                 <path
                   d="M15 5H7a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h8m2-4 3-3-3-3m3 3h-8"
                   stroke="currentColor"
@@ -117,14 +134,28 @@ interface NavItem {
         >
           <app-logo />
           <div class="ms-auto flex items-center gap-2">
-            <app-locale-switcher />
+            <button
+              type="button"
+              class="btn-secondary !px-3 !py-2"
+              [attr.aria-expanded]="menuOpen()"
+              aria-controls="mobile-menu"
+              (click)="menuOpen.set(!menuOpen())"
+            >
+              ☰ <span class="sr-only">{{ i18n.t('nav.menu') }}</span>
+            </button>
+            <app-locale-switcher class="hidden sm:block" />
             <button
               type="button"
               class="grid size-9 place-items-center rounded-full border border-sand-200 bg-white text-ink-700 transition hover:text-brand-700"
               [attr.aria-label]="i18n.t('nav.logout')"
               (click)="logout()"
             >
-              <svg viewBox="0 0 24 24" class="size-4 rtl:-scale-x-100" fill="none" aria-hidden="true">
+              <svg
+                viewBox="0 0 24 24"
+                class="size-4 rtl:-scale-x-100"
+                fill="none"
+                aria-hidden="true"
+              >
                 <path
                   d="M15 5H7a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h8m2-4 3-3-3-3m3 3h-8"
                   stroke="currentColor"
@@ -136,8 +167,41 @@ interface NavItem {
             </button>
           </div>
         </header>
+        @if (menuOpen()) {
+          <nav
+            id="mobile-menu"
+            class="border-b border-sand-200 bg-white px-4 py-3 lg:hidden"
+            [attr.aria-label]="i18n.t('nav.menu')"
+          >
+            <app-locale-switcher />
+            @for (item of desktopNav(); track item.route) {
+              @if (item.ready) {
+                <a
+                  class="block rounded-xl px-3 py-3 text-sm font-semibold text-brand-800 hover:bg-brand-50"
+                  [routerLink]="item.route"
+                  (click)="menuOpen.set(false)"
+                  >{{ i18n.t(item.labelKey) }}</a
+                >
+              }
+            }
+            @if (pwa.installable()) {
+              <button class="btn-secondary my-3" (click)="pwa.install()">
+                {{ i18n.t('home.install') }}
+              </button>
+            }
+            <p class="px-3 py-3 text-xs leading-relaxed text-ink-700">
+              {{ i18n.t('home.installHint') }}
+            </p>
+          </nav>
+        }
 
-        <main class="mx-auto w-full max-w-6xl flex-1 px-4 pt-6 pb-28 sm:px-6 lg:px-10 lg:pt-10 lg:pb-14">
+        @if (!pwa.online()) {
+          <p role="status" class="kitchen-note mx-4 mt-4">{{ i18n.t('home.offline') }}</p>
+        }
+        <main
+          id="main-content"
+          class="mx-auto w-full max-w-6xl flex-1 px-4 pt-6 pb-28 sm:px-6 lg:px-10 lg:pt-10 lg:pb-14"
+        >
           <router-outlet />
         </main>
 
@@ -178,8 +242,22 @@ export class AppShellComponent {
   private readonly router = inject(Router);
   readonly auth = inject(AuthService);
   readonly i18n = inject(I18nService);
+  readonly pwa = inject(PwaService);
+  readonly menuOpen = signal(false);
 
   readonly navItems: NavItem[] = [
+    {
+      labelKey: 'nav.meals',
+      route: '/app/meals',
+      ready: true,
+      paths: ['M4 10h16a8 8 0 0 1-16 0Z', 'M8 6V3m4 3V2m4 4V3'],
+    },
+    {
+      labelKey: 'nav.challenges',
+      route: '/app/challenges',
+      ready: true,
+      paths: ['M4 10h16a8 8 0 0 1-16 0Z', 'M8 6V3m4 3V2m4 4V3'],
+    },
     {
       labelKey: 'nav.dashboard',
       route: '/app/dashboard',
@@ -196,7 +274,10 @@ export class AppShellComponent {
       labelKey: 'nav.budget',
       route: '/app/budget',
       ready: true,
-      paths: ['M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Zm0 3a6 6 0 1 0 0 12 6 6 0 0 0 0-12Z', 'M12 7v5l3 2'],
+      paths: [
+        'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Zm0 3a6 6 0 1 0 0 12 6 6 0 0 0 0-12Z',
+        'M12 7v5l3 2',
+      ],
     },
     {
       labelKey: 'nav.planner',
@@ -208,7 +289,11 @@ export class AppShellComponent {
       labelKey: 'nav.groceries',
       route: '/app/groceries',
       ready: true,
-      paths: ['M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z', 'M3 6h18', 'M16 10a4 4 0 0 1-8 0'],
+      paths: [
+        'M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z',
+        'M3 6h18',
+        'M16 10a4 4 0 0 1-8 0',
+      ],
     },
     {
       labelKey: 'nav.shopping',
@@ -257,15 +342,13 @@ export class AppShellComponent {
   private static readonly MOBILE_ROUTES = [
     '/app/dashboard',
     '/app/planner',
-    '/app/groceries',
     '/app/shopping',
-    '/app/pantry',
-    '/app/budget',
-    '/app/catalog',
+    '/app/meals',
+    '/app/challenges',
   ];
 
-  readonly mobileNav = this.navItems.filter(
-    (item) => item.ready && AppShellComponent.MOBILE_ROUTES.includes(item.route),
+  readonly mobileNav = AppShellComponent.MOBILE_ROUTES.map((route) =>
+    this.navItems.find((item) => item.route === route)!,
   );
 
   logout(): void {

@@ -1,4 +1,4 @@
-import { Component, effect, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, effect, input, signal } from '@angular/core';
 
 /**
  * Recipe photo with a graceful fallback.
@@ -9,6 +9,7 @@ import { Component, effect, input, signal } from '@angular/core';
  */
 @Component({
   selector: 'app-recipe-photo',
+  changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'block h-full w-full' },
   template: `
     @if (src() && !failed()) {
